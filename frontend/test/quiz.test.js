@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { questionError, quizRequest } from '../src/quiz/service.js';
-const valid = { text: 'Question', points: 2, choices: [{ text: 'Yes', isCorrect: true }, { text: 'No', isCorrect: false }] };
+const valid = { text: 'Question', points: 1, choices: [{ text: 'Yes', isCorrect: true }, { text: 'No', isCorrect: false }] };
 test('requires one correct answer and 2–6 nonempty choices', () => {
   assert.equal(questionError(valid), '');
   assert.match(questionError({ ...valid, choices: valid.choices.map(c => ({...c,isCorrect:false})) }), /exactly one/);
   assert.match(questionError({ ...valid, choices: valid.choices.map(c => ({...c,isCorrect:true})) }), /exactly one/);
   assert.match(questionError({ ...valid, choices: valid.choices.slice(0,1) }), /2–6/);
   assert.match(questionError({ ...valid, choices: Array(7).fill(valid.choices[0]) }), /2–6/);
-  assert.match(questionError({ ...valid, points: 1.5 }), /whole-number/);
+  assert.equal(questionError({ ...valid, points: 5 }), '');
 });
 test('uses API identity and payload; preserves server rejection instead of demo fallback', async () => {
   const previous = globalThis.fetch;

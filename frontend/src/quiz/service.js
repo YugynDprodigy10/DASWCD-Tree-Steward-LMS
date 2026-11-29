@@ -12,7 +12,7 @@ const seed = [
       {
         id: "q1",
         text: "Which observation helps identify a tree?",
-        points: 2,
+        points: 1,
         choices: [
           { id: "c1", text: "Leaf shape and arrangement", isCorrect: true },
           { id: "c2", text: "The day of the week", isCorrect: false },
@@ -28,6 +28,10 @@ export function demoQuizzes() {
       ...quiz,
       maxAttempts: quiz.maxAttempts ?? 1,
       attempts: quiz.attempts || (quiz.lastScore ? [quiz.lastScore] : []),
+      questions: (quiz.questions || []).map((question) => ({
+        ...question,
+        points: 1,
+      })),
     }));
   } catch {
     return structuredClone(seed);
@@ -54,8 +58,6 @@ export function demoDelete(id) {
 export function questionError(q) {
   if (!q.text.trim() || q.text.length > 1000)
     return "Enter question text (up to 1,000 characters).";
-  if (!Number.isInteger(Number(q.points)) || q.points < 1 || q.points > 100)
-    return "Use 1–100 whole-number points.";
   if (
     q.choices.length < 2 ||
     q.choices.length > 6 ||
@@ -88,8 +90,8 @@ export function submitDemoAttempt(quiz, answers) {
       (item) => String(item.id) === String(answers[question.id]),
     );
     if (!choice) throw new Error("Answer every question before submitting.");
-    attempt.maxScore += Number(question.points);
-    if (choice.isCorrect) attempt.score += Number(question.points);
+    attempt.maxScore += 1;
+    if (choice.isCorrect) attempt.score += 1;
   }
   demoSave({
     ...current,

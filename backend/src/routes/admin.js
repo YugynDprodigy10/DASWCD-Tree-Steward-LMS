@@ -218,11 +218,13 @@ router.get("/people", async (req, res, next) => {
               COALESCE(
                 array_agg(DISTINCT CASE
                   WHEN u.teacher THEN mt.moduleID
-                  WHEN u.student THEN ms.moduleID
+                  WHEN u.student OR (NOT u.teacher AND NOT u.administrator)
+                    THEN ms.moduleID
                   ELSE NULL
                 END) FILTER (WHERE CASE
                   WHEN u.teacher THEN mt.moduleID
-                  WHEN u.student THEN ms.moduleID
+                  WHEN u.student OR (NOT u.teacher AND NOT u.administrator)
+                    THEN ms.moduleID
                   ELSE NULL
                 END IS NOT NULL),
                 ARRAY[]::int[]
@@ -244,10 +246,160 @@ router.get("/people", async (req, res, next) => {
           : row.teacher
             ? "Instructor"
             : "Student",
-        status: "Active",
+        student: row.student,
+        status:
+          row.student || row.teacher || row.administrator ? "Active" : "Retired",
         modules: row.moduleids,
       })),
     });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.patch("/people/:userId/retirement", async (req, res, next) => {
+  const userId = toId(req.params.userId);
+  const { retired } = req.body ?? {};
+  if (!userId) return res.status(404).json({ error: "Student not found." });
+  if (typeof retired !== "boolean") {
+    return res.status(400).json({ error: "Choose whether the student is retired." });
+  }
+
+  try {
+    const updated = await inTransaction(async (client) => {
+      const current = await client.query(
+        `SELECT student, teacher, administrator
+         FROM users WHERE userID = $1 FOR UPDATE`,
+        [userId],
+      );
+      const user = current.rows[0];
+      if (!user) return null;
+      if (user.teacher || user.administrator) return { conflict: true };
+
+      const student = !retired;
+      if (user.student !== student) {
+        await client.query(
+          "UPDATE users SET student = $2 WHERE userID = $1",
+          [userId, student],
+        );
+      }
+      return { student };
+    });
+
+    if (!updated) return res.status(404).json({ error: "Student not found." });
+    if (updated.conflict) {
+      return res.status(409).json({ error: "Only student-only accounts can be retired here." });
+    }
+    return res.json({
+      person: {
+        id: userId,
+        student: updated.student,
+        status: updated.student ? "Active" : "Retired",
+      },
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.patch("/people/:userId/access", async (req, res, next) => {
+  const userId = toId(req.params.userId);
+  const { role, moduleIds } = req.body ?? {};
+  if (!userId) return res.status(404).json({ error: "Person not found." });
+  if (
+    !Object.hasOwn(roleColumns, role) ||
+    !Array.isArray(moduleIds) ||
+    moduleIds.some((id) => !Number.isInteger(id) || id <= 0) ||
+    new Set(moduleIds).size !== moduleIds.length ||
+    (role !== "instructor" && moduleIds.length > 0)
+  ) {
+    return res.status(400).json({ error: "Choose a valid role and module assignment." });
+  }
+
+  try {
+    const updated = await inTransaction(async (client) => {
+      const current = await client.query(
+        `SELECT student, teacher, administrator
+         FROM users WHERE userID = $1 FOR UPDATE`,
+        [userId],
+      );
+      if (!current.rows[0]) return null;
+
+      const previous = current.rows[0];
+      if (userId === req.user.id && role !== "administrator") {
+        return { conflict: "You cannot remove your own administrator access." };
+      }
+      if (
+        previous.administrator &&
+        role !== "administrator"
+      ) {
+        const remainingAdmins = await client.query(
+          "SELECT 1 FROM users WHERE administrator = TRUE AND userID <> $1 LIMIT 1",
+          [userId],
+        );
+        if (!remainingAdmins.rowCount) {
+          return { conflict: "At least one administrator account must remain." };
+        }
+      }
+
+      if (moduleIds.length) {
+        const modules = await client.query(
+          "SELECT moduleID FROM modules WHERE moduleID = ANY($1)",
+          [moduleIds],
+        );
+        if (modules.rowCount !== moduleIds.length) {
+          return { invalidModules: true };
+        }
+      }
+
+      const student = role === "student";
+      const teacher = role === "instructor";
+      const administrator = role === "administrator";
+      await client.query(
+        `UPDATE users
+         SET student = $2, teacher = $3, administrator = $4
+         WHERE userID = $1`,
+        [userId, student, teacher, administrator],
+      );
+
+      await client.query("DELETE FROM moduleTeachers WHERE userID = $1", [userId]);
+      for (const moduleId of teacher ? moduleIds : []) {
+        await client.query(
+          "INSERT INTO moduleTeachers (moduleID, userID) VALUES ($1, $2)",
+          [moduleId, userId],
+        );
+      }
+
+      const assignedModules = teacher
+        ? moduleIds
+        : student
+          ? (
+              await client.query(
+                `SELECT moduleID FROM moduleStudents
+                 WHERE userID = $1 AND status = 'active'
+                 ORDER BY moduleID`,
+                [userId],
+              )
+            ).rows.map((row) => row.moduleid)
+          : [];
+
+      return {
+        person: {
+          id: userId,
+          role: roleColumns[role][0],
+          student,
+          status: "Active",
+          modules: assignedModules,
+        },
+      };
+    });
+
+    if (!updated) return res.status(404).json({ error: "Person not found." });
+    if (updated.conflict) return res.status(409).json({ error: updated.conflict });
+    if (updated.invalidModules) {
+      return res.status(400).json({ error: "Choose existing modules." });
+    }
+    return res.json({ person: updated.person });
   } catch (error) {
     return next(error);
   }

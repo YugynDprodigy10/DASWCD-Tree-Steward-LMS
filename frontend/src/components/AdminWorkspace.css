@@ -180,7 +180,8 @@
   border-color: #ebd9b5;
 }
 .status-tag.inactive,
-.status-tag.revoked {
+.status-tag.revoked,
+.status-tag.retired {
   background: #f2f1ef;
   color: #68645e;
   border-color: #ddd9d2;

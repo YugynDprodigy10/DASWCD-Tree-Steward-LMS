@@ -268,7 +268,7 @@ export default function QuizWorkspace({
                   <h4>
                     {i + 1}. {q.text}
                   </h4>
-                  <p>{q.points} points</p>
+                  <p>{q.points} {q.points === 1 ? "point" : "points"}</p>
                   <ul>
                     {q.choices.map((c) => (
                       <li key={c.id}>
