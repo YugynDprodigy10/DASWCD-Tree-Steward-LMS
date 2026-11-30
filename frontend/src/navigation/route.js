@@ -14,7 +14,7 @@ export function readRoute(search = window.location.search) {
   return {
     page: pages.includes(params.get("page")) ? params.get("page") : "Home",
     moduleId:
-      Number.isInteger(moduleId) && moduleId >= 1 && moduleId <= 12
+      Number.isSafeInteger(moduleId) && moduleId >= 1
         ? moduleId
         : 2,
     quizId: params.get("quiz") || null,
@@ -43,3 +43,4 @@ export function navigateRoute(changes, replace = false) {
   );
   window.dispatchEvent(new Event("app-navigation"));
 }
+
