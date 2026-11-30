@@ -24,44 +24,40 @@ export default function AdminModules({
   });
 
   async function save(values) {
-    try {
-      let updated;
-      if (live) {
-        const response = editor.id
-          ? await adminRequest(user, `/admin/modules/${editor.id}`, "PATCH", values)
-          : await adminRequest(user, "/admin/modules", "POST", values);
-        updated = response.module;
-      } else if (editor.id) {
-        updated = { ...editor, ...values };
-      } else {
-        updated = {
-          ...values,
-          id: Math.max(0, ...modules.map((module) => module.id)) + 1,
-          studentsVisible: false,
-          instructorsVisible: false,
-          archived: false,
-          teacherIds: [],
-        };
-      }
-
-      if (editor.id) {
-        onChange(modules.map((module) =>
-          module.id === editor.id
-            ? { ...module, ...updated, teacherIds: module.teacherIds || [], instructors: module.instructors || [] }
-            : module,
-        ));
-      } else {
-        onChange([...modules, updated]);
-      }
-      onNotice(
-        editor.id
-          ? "Module details saved."
-          : "Module added, hidden from students and instructors until you release it.",
-      );
-      setEditor(null);
-    } catch (error) {
-      throw error;
+    let updated;
+    if (live) {
+      const response = editor.id
+        ? await adminRequest(user, `/admin/modules/${editor.id}`, "PATCH", values)
+        : await adminRequest(user, "/admin/modules", "POST", values);
+      updated = response.module;
+    } else if (editor.id) {
+      updated = { ...editor, ...values };
+    } else {
+      updated = {
+        ...values,
+        id: Math.max(0, ...modules.map((module) => module.id)) + 1,
+        studentsVisible: false,
+        instructorsVisible: false,
+        archived: false,
+        teacherIds: [],
+      };
     }
+
+    if (editor.id) {
+      onChange(modules.map((module) =>
+        module.id === editor.id
+          ? { ...module, ...updated, teacherIds: module.teacherIds || [], instructors: module.instructors || [] }
+          : module,
+      ));
+    } else {
+      onChange([...modules, updated]);
+    }
+    onNotice(
+      editor.id
+        ? "Module details saved."
+        : "Module added, hidden from students and instructors until you release it.",
+    );
+    setEditor(null);
   }
 
   async function toggle(module, field) {
