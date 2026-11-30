@@ -159,12 +159,12 @@ router.patch("/modules/:moduleId", async (req, res, next) => {
   const columns = { title: "name", description: "description", archived: "archived" };
   const updates = Object.entries(values);
   const setClause = updates
-    .map(([field], index) => `${columns[field]} = ${index + 1}`)
+    .map(([field], index) => `${columns[field]} = $${index + 1}`)
     .join(", ");
   try {
     const result = await pool.query(
       `UPDATE modules SET ${setClause}
-       WHERE moduleID = ${updates.length + 1}
+       WHERE moduleID = $${updates.length + 1}
        RETURNING moduleID, name, description, studentsVisible,
                  instructorsVisible, archived`,
       [...updates.map(([, value]) => value), moduleId],
