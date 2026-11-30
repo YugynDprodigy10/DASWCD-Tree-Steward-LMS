@@ -107,7 +107,7 @@ To keep account creation admin-only, open the Auth0 database connection settings
 3. In **Branding → Email Provider**, leave **Use my own email provider** off to use Auth0's built-in development provider. Ensure the **Change Password** email template is enabled. The built-in provider is limited to 10 emails/minute and is not for production.
 4. Run `npm run migrate` from `backend`, restart the backend, and sign in to the LMS as an account whose database role is administrator. Use **Invite person**. The invitee receives an Auth0 password-reset/setup email; after setting a password they sign in through the usual Auth0 login.
 
-The API rejects invitations from non-administrators, validates the requested role and module assignments, and never accepts a browser-supplied user ID as authority. Pending invites can be resent from **Invitations**. The admin people, modules, and progress screens remain sample data; only invitation-created accounts are persisted at this stage.
+The API rejects invitations from non-administrators, validates the requested role and module assignments, and never accepts a browser-supplied user ID as authority. Pending invites can be resent from **Invitations**. Signed-in administrators can create, edit, hide, release, and archive course modules; archived modules stay in the database with their learning history and can be restored. The people and progress preview screens still use sample data.
 
 The database migration `004_remove_password_temp.sql` removes the unused legacy `users.passwordTemp` column and its stored values. Existing developer databases apply it the next time `npm run migrate` is run from `backend`; new databases no longer create the column.
 
@@ -255,3 +255,4 @@ Run `npm test` in `frontend` for the frontend checks. Real session restoration,
 server-enforced retakes, and shared uploads still need the documented backend work.
 Demo files and quizzes persist in this browser; real shared uploads are disabled
 until `VITE_MATERIALS_API_ENABLED=true` is configured against an implemented API.
+

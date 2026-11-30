@@ -11,70 +11,111 @@ export default function AdminModules({
   onNotice,
 }) {
   const [editor, setEditor] = useState(null);
+  const [archiveTarget, setArchiveTarget] = useState(null);
+  const [savingArchive, setSavingArchive] = useState(false);
   const [audience, setAudience] = useState("Administrator");
-  const visible = modules.filter(
-    (module) =>
-      audience === "Administrator" ||
+  const live = Boolean(user?.getAccessTokenSilently);
+  const visible = modules.filter((module) => {
+    if (audience !== "Administrator" && module.archived) return false;
+    return audience === "Administrator" ||
       (audience === "Student"
         ? module.studentsVisible
-        : module.instructorsVisible),
-  );
-  function save(values) {
-    if (editor.id) {
-      onChange(
-        modules.map((module) =>
-          module.id === editor.id ? { ...module, ...values } : module,
-        ),
-      );
+        : module.instructorsVisible);
+  });
+
+  async function save(values) {
+    let updated;
+    if (live) {
+      const response = editor.id
+        ? await adminRequest(user, `/admin/modules/${editor.id}`, "PATCH", values)
+        : await adminRequest(user, "/admin/modules", "POST", values);
+      updated = response.module;
+    } else if (editor.id) {
+      updated = { ...editor, ...values };
     } else {
-      onChange([
-        ...modules,
-        {
-          ...values,
-          id: Math.max(0, ...modules.map((module) => module.id)) + 1,
-          studentsVisible: false,
-          instructorsVisible: false,
-        },
-      ]);
+      updated = {
+        ...values,
+        id: Math.max(0, ...modules.map((module) => module.id)) + 1,
+        studentsVisible: false,
+        instructorsVisible: false,
+        archived: false,
+        teacherIds: [],
+      };
+    }
+
+    if (editor.id) {
+      onChange(modules.map((module) =>
+        module.id === editor.id
+          ? { ...module, ...updated, teacherIds: module.teacherIds || [], instructors: module.instructors || [] }
+          : module,
+      ));
+    } else {
+      onChange([...modules, updated]);
     }
     onNotice(
       editor.id
-        ? "Module details updated in this demo."
-        : "Module added, hidden from both students and instructors until you release it.",
+        ? "Module details saved."
+        : "Module added, hidden from students and instructors until you release it.",
     );
     setEditor(null);
   }
-  function toggle(module, field) {
-    async function saveVisibility() {
-      try {
-        const updated = user?.getAccessTokenSilently
-          ? (await adminRequest(
-              user,
-              `/admin/modules/${module.id}/visibility`,
-              "PATCH",
-              { [field]: !module[field] },
-            )).module
-          : { ...module, [field]: !module[field] };
-        onChange(
-          modules.map((item) => item.id === module.id ? { ...item, ...updated } : item),
-        );
-        onNotice(
-          `${module.title} is now ${updated[field] ? "visible to" : "hidden from"} ${field === "studentsVisible" ? "all students" : "instructors"}${user?.getAccessTokenSilently ? "." : " in the module preview."}`,
-        );
-      } catch (error) {
-        onNotice(error.message, true);
-      }
+
+  async function toggle(module, field) {
+    try {
+      const updated = live
+        ? (await adminRequest(
+            user,
+            `/admin/modules/${module.id}/visibility`,
+            "PATCH",
+            { [field]: !module[field] },
+          )).module
+        : { ...module, [field]: !module[field] };
+      onChange(modules.map((item) =>
+        item.id === module.id ? { ...item, ...updated } : item,
+      ));
+      onNotice(
+        `${module.title} is now ${updated[field] ? "visible to" : "hidden from"} ${field === "studentsVisible" ? "all students" : "instructors"}${live ? "." : " in the module preview."}`,
+      );
+    } catch (error) {
+      onNotice(error.message, true);
     }
-    saveVisibility();
   }
+
+  async function setArchived(module, archived) {
+    setSavingArchive(true);
+    try {
+      const updated = live
+        ? (await adminRequest(
+            user,
+            `/admin/modules/${module.id}`,
+            "PATCH",
+            { archived },
+          )).module
+        : { ...module, archived };
+      onChange(modules.map((item) =>
+        item.id === module.id
+          ? { ...item, ...updated, teacherIds: item.teacherIds || [], instructors: item.instructors || [] }
+          : item,
+      ));
+      onNotice(archived
+        ? `${module.title} archived. Its learning history is retained.`
+        : `${module.title} restored.`);
+      setArchiveTarget(null);
+    } catch (error) {
+      onNotice(error.message, true);
+    } finally {
+      setSavingArchive(false);
+    }
+  }
+
   return (
     <>
       <div className="module-management-toolbar">
         <div>
           <h2>Course modules</h2>
           <p className="muted">
-            Review module visibility and assign instructors. These changes by
-            signed-in admins are saved to the LMS; module details remain a preview.
+            Add and edit module details, control who can see them, and archive
+            modules that are no longer in use. Changes are saved to the LMS.
           </p>
         </div>
         <button className="primary" onClick={() => setEditor({})}>
@@ -94,8 +135,8 @@ export default function AdminModules({
         </select>
         <p className="helper">
           {audience === "Administrator"
-            ? "Administrators always see every module. Visibility does not grant editing permission."
-            : `${audience} catalog preview: only modules released to this audience are listed.`}
+            ? "Administrators can manage active and archived modules."
+            : `${audience} catalog preview: only active modules released to this audience are listed.`}
         </p>
       </div>
       <p role="status" className="helper">
@@ -106,81 +147,84 @@ export default function AdminModules({
           <article className="admin-panel" key={module.id}>
             <span className="eyebrow">
               MODULE {String(module.id).padStart(2, "0")}
+              {module.archived ? " · ARCHIVED" : ""}
             </span>
             <h2>{module.title}</h2>
             <p>{module.description || "No description yet."}</p>
             {audience === "Administrator" && (
               <>
-                <fieldset className="visibility-controls">
+                <fieldset className="visibility-controls" disabled={module.archived}>
                   <legend>Who can see this module?</legend>
                   <label>
                     <span>
                       All students
-                      <small>
-                        {module.studentsVisible ? "Visible" : "Hidden"}
-                      </small>
+                      <small>{module.studentsVisible ? "Visible" : "Hidden"}</small>
                     </span>
                     <input
                       type="checkbox"
                       role="switch"
                       aria-label={`Visible to students: ${module.title}`}
-                      checked={module.studentsVisible}
+                      checked={Boolean(module.studentsVisible)}
                       onChange={() => toggle(module, "studentsVisible")}
                     />
                   </label>
                   <label>
                     <span>
                       Instructors
-                      <small>
-                        {module.instructorsVisible ? "Visible" : "Hidden"}
-                      </small>
+                      <small>{module.instructorsVisible ? "Visible" : "Hidden"}</small>
                     </span>
                     <input
                       type="checkbox"
                       role="switch"
                       aria-label={`Visible to instructors: ${module.title}`}
-                      checked={module.instructorsVisible}
+                      checked={Boolean(module.instructorsVisible)}
                       onChange={() => toggle(module, "instructorsVisible")}
                     />
                   </label>
                 </fieldset>
                 <p className="helper">
                   Assigned instructors:{" "}
-                  {
-                    instructors
+                  {instructors
                     .filter((instructor) =>
-                      user?.getAccessTokenSilently
+                      live
                         ? (module.teacherIds || []).includes(instructor.id)
                         : instructor.modules.includes(module.id),
                     )
                     .map((instructor) => instructor.name)
-                    .join(", ") || "None"
-                  }
+                    .join(", ") || "None"}
                 </p>
                 <div className="admin-actions">
-                  <button
-                    className="secondary"
-                    onClick={() => setEditor(module)}
-                  >
-                    Edit module
-                  </button>
-                  <button
-                    className="text-button"
-                    onClick={() =>
-                      onAssign(
-                        module,
-                        user?.getAccessTokenSilently
-                          ? module.teacherIds || []
-                          : instructors
-                              .filter((instructor) =>
-                                instructor.modules.includes(module.id),
-                              )
-                              .map((instructor) => instructor.id),
-                      )
-                    }
-                  >
-                    Assign instructors
-                  </button>
+                  {module.archived ? (
+                    <button
+                      className="secondary"
+                      onClick={() => setArchived(module, false)}
+                      disabled={savingArchive}
+                    >
+                      Restore module
+                    </button>
+                  ) : (
+                    <>
+                      <button className="secondary" onClick={() => setEditor(module)}>
+                        Edit module
+                      </button>
+                      <button
+                        className="text-button"
+                        onClick={() => onAssign(
+                          module,
+                          live
+                            ? module.teacherIds || []
+                            : instructors
+                                .filter((instructor) => instructor.modules.includes(module.id))
+                                .map((instructor) => instructor.id),
+                        )}
+                      >
+                        Assign instructors
+                      </button>
+                      <button className="text-button" onClick={() => setArchiveTarget(module)}>
+                        Archive module
+                      </button>
+                    </>
+                  )}
                 </div>
               </>
             )}
@@ -189,9 +233,11 @@ export default function AdminModules({
       </section>
       {!visible.length && (
         <div className="empty-state">
-          <h2>No modules released yet.</h2>
+          <h2>{audience === "Administrator" ? "No modules yet." : "No modules released yet."}</h2>
           <p>
-            Switch back to Administrator to choose what this audience can see.
+            {audience === "Administrator"
+              ? "Add a module to start organizing the course."
+              : "Switch back to Administrator to choose what this audience can see."}
           </p>
         </div>
       )}
@@ -203,6 +249,36 @@ export default function AdminModules({
           onClose={() => setEditor(null)}
         />
       )}
+      {archiveTarget && (
+        <Modal
+          title="Archive this module?"
+          onClose={() => !savingArchive && setArchiveTarget(null)}
+        >
+          <p>
+            <strong>{archiveTarget.title}</strong> will be removed from student
+            and instructor catalogs. Its pages, assignments, and learning history
+            will stay in the database. You can restore it later.
+          </p>
+          <div className="dialog-actions">
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => setArchiveTarget(null)}
+              disabled={savingArchive}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => setArchived(archiveTarget, true)}
+              disabled={savingArchive}
+            >
+              {savingArchive ? "Archiving…" : "Archive module"}
+            </button>
+          </div>
+        </Modal>
+      )}
     </>
   );
 }
@@ -211,29 +287,32 @@ function ModuleEditor({ module, existing, onSave, onClose }) {
   const [title, setTitle] = useState(module.title || "");
   const [description, setDescription] = useState(module.description || "");
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
   return (
-    <Modal
-      title={module.id ? "Edit module" : "Add a course module"}
-      onClose={onClose}
-    >
+    <Modal title={module.id ? "Edit module" : "Add a course module"} onClose={onClose}>
       <form
-        onSubmit={(event) => {
+        onSubmit={async (event) => {
           event.preventDefault();
           if (!title.trim()) {
             setError("Enter a module title.");
             return;
           }
-          if (
-            existing.some(
-              (item) =>
-                item.id !== module.id &&
-                item.title.trim().toLowerCase() === title.trim().toLowerCase(),
-            )
-          ) {
+          if (existing.some((item) =>
+            item.id !== module.id &&
+            item.title.trim().toLowerCase() === title.trim().toLowerCase(),
+          )) {
             setError("A module with that title already exists.");
             return;
           }
-          onSave({ title: title.trim(), description: description.trim() });
+          setSaving(true);
+          setError("");
+          try {
+            await onSave({ title: title.trim(), description: description.trim() });
+          } catch (saveError) {
+            setError(saveError.message || "Unable to save this module.");
+          } finally {
+            setSaving(false);
+          }
         }}
       >
         <label htmlFor="module-title">Module title</label>
@@ -254,24 +333,20 @@ function ModuleEditor({ module, existing, onSave, onClose }) {
         />
         {!module.id && (
           <p className="notice">
-            New modules start hidden from students and instructors. Release them
-            when you are ready.
+            New modules start hidden from students and instructors. Release them when ready.
           </p>
         )}
-        {error && (
-          <p className="notice" role="alert">
-            {error}
-          </p>
-        )}
+        {error && <p className="notice" role="alert">{error}</p>}
         <div className="dialog-actions">
-          <button className="secondary" type="button" onClick={onClose}>
+          <button className="secondary" type="button" onClick={onClose} disabled={saving}>
             Cancel
           </button>
-          <button className="primary" type="submit">
-            {module.id ? "Save module" : "Add module"}
+          <button className="primary" type="submit" disabled={saving}>
+            {saving ? "Saving…" : module.id ? "Save module" : "Add module"}
           </button>
         </div>
       </form>
     </Modal>
   );
 }
+

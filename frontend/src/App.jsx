@@ -200,7 +200,8 @@ function CourseApp({ auth0, testLoginEnabled }) {
   const [user, setUser] = useState(null);
   const [role, setRole] = useState(restoredDemoRole);
   const [sessionMessage, setSessionMessage] = useState("");
-  const route = useRoute();
+  const modules = useCourseModules(user);
+  const route = useRoute(modules);
   const { moduleId } = route;
   const preview = role === "instructor" && route.preview;
   const page =
@@ -244,7 +245,6 @@ function CourseApp({ auth0, testLoginEnabled }) {
   const authSubject = auth0?.profile?.sub;
   const getAccessTokenSilently = auth0?.getAccessTokenSilently;
   const isResolvingAccount = Boolean(isAuthenticated && !user && !authMessage);
-  const modules = useCourseModules(user);
   const materials = useMaterials(user, moduleId, Boolean(role));
   const announcements = useAnnouncements(user, moduleId, Boolean(role));
   const isInstructor = role === "instructor" && !preview;

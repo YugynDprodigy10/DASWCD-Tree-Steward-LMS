@@ -31,9 +31,10 @@ function describeModule(row, instructors = []) {
   return {
     id: row.moduleid,
     title: row.name,
-    description: "",
+    description: row.description ?? "",
     studentsVisible: row.studentsvisible,
     instructorsVisible: row.instructorsvisible,
+    archived: row.archived ?? false,
     instructors,
     teacherIds: instructors.map((instructor) => instructor.id),
   };
@@ -58,7 +59,7 @@ router.get("/modules", async (req, res, next) => {
   try {
     const [moduleResult, teacherResult, assignmentResult] = await Promise.all([
       pool.query(
-        `SELECT moduleID, name, studentsVisible, instructorsVisible
+        `SELECT moduleID, name, description, studentsVisible, instructorsVisible, archived
          FROM modules ORDER BY moduleID`,
       ),
       pool.query(
@@ -98,6 +99,86 @@ router.get("/modules", async (req, res, next) => {
   }
 });
 
+
+function validateModule(body, creating = false) {
+  const values = {};
+  if (creating || Object.hasOwn(body ?? {}, "title")) {
+    const title = typeof body?.title === "string" ? body.title.trim() : "";
+    if (!title || title.length > 120) {
+      return { error: "Enter a module title between 1 and 120 characters." };
+    }
+    values.title = title;
+  }
+  if (creating || Object.hasOwn(body ?? {}, "description")) {
+    const description = typeof body?.description === "string" ? body.description.trim() : "";
+    if (description.length > 1000) {
+      return { error: "Module descriptions must be 1,000 characters or less." };
+    }
+    values.description = description;
+  }
+  if (Object.hasOwn(body ?? {}, "archived")) {
+    if (typeof body.archived !== "boolean") {
+      return { error: "Archive status must be true or false." };
+    }
+    values.archived = body.archived;
+  }
+  if (creating) values.archived = false;
+  if (Object.keys(values).length === 0) {
+    return { error: "Choose a title or description to update." };
+  }
+  return values;
+}
+
+router.post("/modules", async (req, res, next) => {
+  const values = validateModule(req.body, true);
+  if (values.error) return res.status(400).json({ error: values.error });
+  try {
+    const result = await pool.query(
+      `INSERT INTO modules (name, description, studentsVisible,
+                            instructorsVisible, archived)
+       VALUES ($1, $2, FALSE, FALSE, FALSE)
+       RETURNING moduleID, name, description, studentsVisible,
+                 instructorsVisible, archived`,
+      [values.title, values.description],
+    );
+    return res.status(201).json({ module: describeModule(result.rows[0]) });
+  } catch (error) {
+    if (error.code === "23505") {
+      return res.status(409).json({ error: "A module with that title already exists." });
+    }
+    return next(error);
+  }
+});
+
+router.patch("/modules/:moduleId", async (req, res, next) => {
+  const moduleId = toId(req.params.moduleId);
+  if (!moduleId) return res.status(404).json({ error: "Module not found." });
+  const values = validateModule(req.body);
+  if (values.error) return res.status(400).json({ error: values.error });
+
+  const columns = { title: "name", description: "description", archived: "archived" };
+  const updates = Object.entries(values);
+  const setClause = updates
+    .map(([field], index) => `${columns[field]} = $${index + 1}`)
+    .join(", ");
+  try {
+    const result = await pool.query(
+      `UPDATE modules SET ${setClause}
+       WHERE moduleID = $${updates.length + 1}
+       RETURNING moduleID, name, description, studentsVisible,
+                 instructorsVisible, archived`,
+      [...updates.map(([, value]) => value), moduleId],
+    );
+    if (!result.rows[0]) return res.status(404).json({ error: "Module not found." });
+    return res.json({ module: describeModule(result.rows[0]) });
+  } catch (error) {
+    if (error.code === "23505") {
+      return res.status(409).json({ error: "A module with that title already exists." });
+    }
+    return next(error);
+  }
+});
+
 router.patch("/modules/:moduleId/teachers", async (req, res, next) => {
   const moduleId = toId(req.params.moduleId);
   const { teacherIds } = req.body ?? {};
@@ -113,7 +194,7 @@ router.patch("/modules/:moduleId/teachers", async (req, res, next) => {
   try {
     const updated = await inTransaction(async (client) => {
       const moduleResult = await client.query(
-        `SELECT moduleID, name, studentsVisible, instructorsVisible
+        `SELECT moduleID, name, description, studentsVisible, instructorsVisible, archived
          FROM modules WHERE moduleID = $1 FOR UPDATE`,
         [moduleId],
       );
@@ -467,3 +548,4 @@ router.post("/invitations/:userId/resend", async (req, res, next) => {
 });
 
 export default router;
+

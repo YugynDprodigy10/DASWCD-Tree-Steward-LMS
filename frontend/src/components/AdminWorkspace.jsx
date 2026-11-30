@@ -202,12 +202,15 @@ function PersonForm({ person, mode, onSave, onClose, emailTaken, modules, liveIn
 export default function AdminWorkspace({ brand, user, onExit }) {
   const [page, setPage] = useState("Overview");
   const [modules, setModules] = useState(() =>
-    initialModules.map((module) => ({
-      ...module,
-      studentsVisible: true,
-      instructorsVisible: true,
-      description: "",
-    })),
+    user?.getAccessTokenSilently
+      ? []
+      : initialModules.map((module) => ({
+          ...module,
+          studentsVisible: true,
+          instructorsVisible: true,
+          description: "",
+          archived: false,
+        })),
   );
   const [moduleTeachers, setModuleTeachers] = useState([]);
   const [showRemoved, setShowRemoved] = useState(false);
@@ -1189,3 +1192,4 @@ function InvitationDelivery({ invite, onClose, onSend }) {
     </Modal>
   );
 }
+

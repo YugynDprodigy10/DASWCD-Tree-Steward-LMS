@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { readRoute } from "./route.js";
+import { readRoute, setAvailableModuleIds } from "./route.js";
 
 function subscribe(listener) {
   window.addEventListener("popstate", listener);
@@ -10,7 +10,8 @@ function subscribe(listener) {
   };
 }
 
-export function useRoute() {
+export function useRoute(modules) {
   const search = useSyncExternalStore(subscribe, () => window.location.search);
+  setAvailableModuleIds(modules?.map((module) => module.id) ?? null);
   return readRoute(search);
 }
