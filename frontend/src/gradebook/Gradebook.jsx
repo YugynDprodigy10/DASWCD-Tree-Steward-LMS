@@ -68,9 +68,9 @@ export default function Gradebook({ user, role }) {
   return (
     <div className="gradebook">
       <p className="gradebook-note">
-        Published quizzes count equally toward each module grade. The module
-        grade appears after every published quiz has a submitted attempt; the
-        latest attempt for each quiz is used.
+        Each question is worth one point. The module grade is based on points
+        earned across all published quizzes and appears after every published
+        quiz has a submitted attempt; the latest attempt for each quiz is used.
       </p>
       {current.modules.map((module) => (
         <section className="gradebook-module" key={module.moduleId}>

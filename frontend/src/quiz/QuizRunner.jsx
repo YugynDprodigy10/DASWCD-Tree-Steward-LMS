@@ -188,7 +188,9 @@ export default function QuizRunner({ quizId, user, preview, onBack }) {
                 <fieldset className="question-card" key={question.id}>
                   <legend>
                     {index + 1}. {question.text}{" "}
-                    <span>({question.points} points)</span>
+                    <span>
+                      ({question.points} {question.points === 1 ? "point" : "points"})
+                    </span>
                   </legend>
                   {question.choices.map((choice) => (
                     <label className="answer-choice" key={choice.id}>

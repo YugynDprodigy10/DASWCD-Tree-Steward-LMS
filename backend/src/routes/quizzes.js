@@ -126,9 +126,8 @@ function validateQuestion(body) {
   if (!text || text.length > 1000) {
     return { error: "Enter the question text (up to 1000 characters)." };
   }
-  const points = body.points === undefined ? 1 : Number(body.points);
-  if (!Number.isInteger(points) || points < 1 || points > 100) {
-    return { error: "Points must be a whole number from 1 to 100." };
+  if (body.points !== undefined && Number(body.points) !== 1) {
+    return { error: "Each question is worth 1 point." };
   }
   const choices = Array.isArray(body.choices) ? body.choices : [];
   if (choices.length < MIN_CHOICES || choices.length > MAX_CHOICES) {
@@ -145,7 +144,7 @@ function validateQuestion(body) {
   if (cleaned.filter((choice) => choice.isCorrect).length !== 1) {
     return { error: "Mark exactly one answer choice as correct." };
   }
-  return { question: { text, points, choices: cleaned } };
+  return { question: { text, points: 1, choices: cleaned } };
 }
 
 async function insertChoices(client, questionId, choices) {

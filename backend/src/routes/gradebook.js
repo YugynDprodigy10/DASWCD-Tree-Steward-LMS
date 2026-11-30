@@ -15,12 +15,16 @@ function rounded(value) {
 }
 
 function gradeFor(quizzes) {
-  if (quizzes.length === 0 || quizzes.some((quiz) => quiz.percentage === null)) {
+  if (quizzes.length === 0 || quizzes.some((quiz) => quiz.score === null)) {
     return null;
   }
-  return rounded(
-    quizzes.reduce((sum, quiz) => sum + quiz.percentage, 0) / quizzes.length,
+  const totalQuestions = quizzes.reduce(
+    (sum, quiz) => sum + quiz.questionCount,
+    0,
   );
+  if (totalQuestions === 0) return null;
+  const earnedPoints = quizzes.reduce((sum, quiz) => sum + quiz.score, 0);
+  return rounded((earnedPoints / totalQuestions) * 100);
 }
 
 function moduleRecords(rows, teacherView) {
@@ -41,6 +45,7 @@ function moduleRecords(rows, teacherView) {
       module.quizzes.set(row.quizid, {
         quizId: row.quizid,
         title: row.quiztitle,
+        questionCount: Number(row.questioncount || 0),
       });
     }
 
@@ -60,6 +65,7 @@ function moduleRecords(rows, teacherView) {
         student.quizzes.set(row.quizid, {
           quizId: row.quizid,
           title: row.quiztitle,
+          questionCount: Number(row.questioncount || 0),
           score: row.score === null ? null : Number(row.score),
           maxScore: row.maxscore === null ? null : Number(row.maxscore),
           percentage: percentage(row.score, row.maxscore),
@@ -140,6 +146,9 @@ router.get("/", async (req, res) => {
   const result = await pool.query(
     `SELECT m.moduleID, m.name AS moduleName,
             p.modulePageID AS quizID, p.quizTitle,
+            (SELECT COUNT(*)::int
+             FROM quizQuestions q
+             WHERE q.modulePageID = p.modulePageID) AS questionCount,
             u.userID AS studentID,
             COALESCE(NULLIF(u.displayName, ''), u.username) AS studentName,
             u.email,

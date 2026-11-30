@@ -61,8 +61,11 @@ test('demo attempts retain scores, enforce limits, and reject stale questions', 
   globalThis.localStorage = { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) };
   try {
     const quiz = demoSave({ ...demoQuizzes()[0], maxAttempts: 2 });
+    assert.equal(quiz.questions[0].points, 1);
     const correct = { q1: 'c1' };
-    assert.equal(submitDemoAttempt(quiz, correct).score, 2);
+    const correctAttempt = submitDemoAttempt(quiz, correct);
+    assert.equal(correctAttempt.score, 1);
+    assert.equal(correctAttempt.maxScore, 1);
     assert.equal(submitDemoAttempt(quiz, { q1: 'c2' }).score, 0);
     assert.equal(demoQuizzes()[0].attempts.length, 2);
     assert.throws(() => submitDemoAttempt(quiz, correct), /No attempts/);

@@ -40,11 +40,13 @@ function ModuleChoices({ selected, onChange, modules }) {
   );
 }
 
-function PersonForm({ person, mode, onSave, onClose, emailTaken, modules, liveInvite }) {
+function PersonForm({ person, mode, onSave, onClose, emailTaken, modules, liveInvite, liveAccount }) {
   const [name, setName] = useState(person?.name || "");
   const [email, setEmail] = useState(person?.email || "");
   const [role, setRole] = useState(person?.role || "Student");
-  const [assigned, setAssigned] = useState(person?.modules || []);
+  const [assigned, setAssigned] = useState(
+    person?.role === "Instructor" ? person.modules : [],
+  );
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const invite = mode === "invite" || mode === "add";
@@ -140,7 +142,7 @@ function PersonForm({ person, mode, onSave, onClose, emailTaken, modules, liveIn
               <option>Administrator</option>
             </select>
             <p className="helper">
-              {liveInvite
+              {liveAccount
                 ? "This role is assigned in the LMS database and enforced by the API."
                 : "Choose the access this person needs. Administrator changes are a frontend preview only."}
             </p>
@@ -172,7 +174,9 @@ function PersonForm({ person, mode, onSave, onClose, emailTaken, modules, liveIn
                 : liveInvite
                   ? "Creates a real LMS and Auth0 account. Auth0 emails a one-time password setup link; the user must receive that email to choose a password."
                   : "Demo only: an invitation will be added to this session. Email delivery is not connected."
-              : "Access changes apply only to this sample directory. Real permissions must be enforced by the backend."}
+              : liveAccount
+                ? "Role changes take effect immediately. Student enrollments and learning history are retained; instructor module assignments are updated here."
+                : "Access changes apply only to this sample directory. Real permissions must be enforced by the backend."}
         </p>
         {error && (
           <div className="error-message" role="alert" aria-live="assertive">
@@ -294,7 +298,10 @@ export default function AdminWorkspace({ brand, user, onExit }) {
         .includes(search.trim().toLowerCase()),
   );
   const students = people.filter(
-    (person) => person.role === "Student" && person.status !== "Removed",
+    (person) =>
+      person.role === "Student" &&
+      person.status !== "Removed" &&
+      person.status !== "Retired",
   );
   function changeInvitation(invite, status) {
     if (status === "Pending" && emailTaken(invite.email)) {
@@ -353,6 +360,32 @@ export default function AdminWorkspace({ brand, user, onExit }) {
       `${invite.name} accepted the sample invitation. No real account or password was created.`,
     );
     setDialog(null);
+  }
+  async function updateStudentRetirement(person, retired) {
+    try {
+      const { person: updated } = await adminRequest(
+        user,
+        `/admin/people/${person.id}/retirement`,
+        "PATCH",
+        { retired },
+      );
+      setPeople((previous) =>
+        previous.map((item) =>
+          item.id === person.id
+            ? { ...item, student: updated.student, status: updated.status }
+            : item,
+        ),
+      );
+      record(
+        retired
+          ? `${person.name} retired. Student sign-in has been disabled; records were retained.`
+          : `${person.name} restored as an active student.`,
+      );
+      return true;
+    } catch (error) {
+      record(error.message, true);
+      return false;
+    }
   }
   const titles = {
     Overview: "Class overview",
@@ -659,6 +692,26 @@ export default function AdminWorkspace({ brand, user, onExit }) {
                         </button>
                       )}
                     </div>}
+                    {user && (
+                      <div className="person-actions">
+                        <button
+                          className="text-button"
+                          onClick={() => setDialog({ mode: "access", person })}
+                        >
+                          Role & modules
+                        </button>
+                        {person.role === "Student" && (
+                          <button
+                            className={`text-button ${person.student ? "danger-text" : ""}`}
+                            onClick={() =>
+                              setDialog({ mode: "retireStudent", person })
+                            }
+                          >
+                            {person.student ? "Retire student" : "Restore student"}
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </article>
                 ))}
               </section>
@@ -806,6 +859,7 @@ export default function AdminWorkspace({ brand, user, onExit }) {
           mode={dialog.mode}
           person={dialog.person}
           liveInvite={Boolean(user?.getAccessTokenSilently) && dialog.mode === "invite"}
+          liveAccount={Boolean(user?.getAccessTokenSilently)}
           emailTaken={emailTaken}
           modules={modules}
           onClose={() => setDialog(null)}
@@ -850,7 +904,27 @@ export default function AdminWorkspace({ brand, user, onExit }) {
                 ]);
                 record(`Sample invitation created for ${values.name}. No email was sent.`);
               }
-                setPage("People");
+              setPage("People");
+            } else if (dialog.mode === "access" && user?.getAccessTokenSilently) {
+              const { person: updated } = await adminRequest(
+                user,
+                `/admin/people/${dialog.person.id}/access`,
+                "PATCH",
+                {
+                  role: values.role.toLowerCase(),
+                  moduleIds: values.modules,
+                },
+              );
+              setPeople((previous) =>
+                previous.map((person) =>
+                  person.id === dialog.person.id
+                    ? { ...person, ...updated }
+                    : person,
+                ),
+              );
+              record(
+                `${dialog.person.name}'s role and module access were updated.`,
+              );
             } else {
               setPeople((previous) =>
                 previous.map((person) =>
@@ -961,6 +1035,38 @@ export default function AdminWorkspace({ brand, user, onExit }) {
               }}
             >
               Preview sending reset link
+            </button>
+          </div>
+        </Modal>
+      )}
+      {dialog?.mode === "retireStudent" && (
+        <Modal
+          title={dialog.person.student ? "Retire this student?" : "Restore this student?"}
+          onClose={() => setDialog(null)}
+        >
+          <p>
+            {dialog.person.student
+              ? `${dialog.person.name} will lose the student role and will no longer be able to sign in as a student.`
+              : `${dialog.person.name} will regain the student role and be able to sign in again.`}
+          </p>
+          <p className="helper">
+            Module enrollment records, grades, and learning history are retained.
+          </p>
+          <div className="dialog-actions">
+            <button className="secondary" onClick={() => setDialog(null)}>
+              Cancel
+            </button>
+            <button
+              className="primary"
+              onClick={async () => {
+                const updated = await updateStudentRetirement(
+                  dialog.person,
+                  dialog.person.student,
+                );
+                if (updated) setDialog(null);
+              }}
+            >
+              {dialog.person.student ? "Retire student" : "Restore student"}
             </button>
           </div>
         </Modal>

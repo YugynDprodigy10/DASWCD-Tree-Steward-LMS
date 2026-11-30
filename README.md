@@ -107,7 +107,7 @@ To keep account creation admin-only, open the Auth0 database connection settings
 3. In **Branding → Email Provider**, leave **Use my own email provider** off to use Auth0's built-in development provider. Ensure the **Change Password** email template is enabled. The built-in provider is limited to 10 emails/minute and is not for production.
 4. Run `npm run migrate` from `backend`, restart the backend, and sign in to the LMS as an account whose database role is administrator. Use **Invite person**. The invitee receives an Auth0 password-reset/setup email; after setting a password they sign in through the usual Auth0 login.
 
-The API rejects invitations from non-administrators, validates the requested role and module assignments, and never accepts a browser-supplied user ID as authority. Pending invites can be resent from **Invitations**. Signed-in administrators can create, edit, hide, release, and archive course modules; archived modules stay in the database with their learning history and can be restored. The people and progress preview screens still use sample data.
+The API rejects invitations from non-administrators, validates the requested role and module assignments, and never accepts a browser-supplied user ID as authority. Pending invites can be resent from **Invitations**. Signed-in administrators can create, edit, hide, release, and archive course modules; archived modules stay in the database with their learning history and can be restored. Invited accounts, role changes, and student retirement status are also saved in the database. The progress preview screen still uses sample data.
 
 The database migration `004_remove_password_temp.sql` removes the unused legacy `users.passwordTemp` column and its stored values. Existing developer databases apply it the next time `npm run migrate` is run from `backend`; new databases no longer create the column.
 
@@ -161,9 +161,10 @@ After delivery is configured, customize or enable the relevant templates under *
 
 ### Administrator and account-recovery preview
 
-Choose **Test administrator** to enter the administrator workspace using the seeded LMS account. The invite form creates real LMS and Auth0 accounts and sends Auth0 password setup emails when backend Management API configuration is present. The admin people, module, and progress screens remain illustrative local data.
+Choose **Test administrator** to enter the administrator workspace using the seeded LMS account. The invite form creates real LMS and Auth0 accounts and sends Auth0 password setup emails when backend Management API configuration is present. The admin module and progress screens remain illustrative local data; the People directory is backed by the database for signed-in administrators.
 
 - **Invite person** creates a real account when authenticated as an administrator and the backend Auth0 settings above are configured. Duplicate email addresses are rejected without regard to capitalization.
+- In **People**, administrators can change a user's role and instructor module assignments. Student enrollments and learning history are retained when roles change; at least one administrator must remain. Administrators can also retire students to disable their sign-in and restore them later.
 - In **Invitations**, resend setup emails for pending real accounts. The sample preview workflow remains available when viewing the interface without an authenticated admin account.
 - In **People**, change an email while retaining the same account and progress, add a sample person, assign student/instructor/administrator roles with confirmation for administrator access, remove/restore people, request a sample password reset, or deactivate/reactivate an account.
 - In **Modules**, add/edit module details, independently toggle student and instructor visibility, preview each audience catalog, and select active assigned instructors. New modules start hidden from both audiences. Inactive instructors retain their assignments but are not displayed as active module instructors.
@@ -228,7 +229,7 @@ Repository admins should follow [GitHub setup](docs/github-setup.md) to enable b
 
 ## Built-in quizzes
 
-Google Forms links have been replaced with a native multiple-choice builder. As the test instructor, open Create → Quiz or use the Quizzes section in a module. Create a draft, add questions with 2–6 choices and exactly one correct answer, assign 1–100 points, and publish. Published questions are read-only until unpublished; the API rejects question changes after submissions.
+Google Forms links have been replaced with a native multiple-choice builder. As the test instructor, open Create → Quiz or use the Quizzes section in a module. Create a draft, add questions worth one point each with 2–6 choices and exactly one correct answer, and publish. Published questions are read-only until unpublished; the API rejects question changes after submissions.
 
 Student quiz titles open a separate tab/window (browser preferences decide which). Radio-button groups support keyboard navigation, unanswered questions block submission, and successful submissions show the score. Instructor previews never submit attempts. Quiz windows expire after two hours; signing out invalidates their launch context.
 
@@ -236,7 +237,7 @@ Each quiz allows one attempt unless its instructor turns on retakes, up to 10 at
 
 Demo quizzes use browser-local storage and local practice scoring; they are cleared on sign-out. They are not official grades. Signed-in accounts use the quiz API without falling back to sample data. Run the backend and migrations before using signed-in quiz flows. The API validates Auth0 access tokens and derives each request's identity and roles from the database; it does not trust a user ID supplied by the browser. The API decides module permissions; live accounts are not hardcoded to Week 2 for quiz operations.
 
-Signed-in students can view quiz grades from **My progress**; instructors can view active student rosters and scores from **Gradebook** for modules assigned to them. Published quizzes have equal weight within their module, regardless of each quiz's points. The module grade is the average of each quiz's percentage, uses the latest submitted attempt per quiz, and appears only after every currently published quiz has a submitted attempt. Draft and unpublished quizzes do not count. The gradebook reads the existing quiz and enrollment tables, so no additional database migration is needed.
+Signed-in students can view quiz grades from **My progress**; instructors can view active student rosters and scores from **Gradebook** for modules assigned to them. Every question is worth one point, and the module grade is total points earned divided by the total number of questions across its published quizzes. The latest submitted attempt per quiz is used, and the grade appears only after every currently published quiz has a submitted attempt. Draft and unpublished quizzes do not count.
 
 Final exams with written answers remain disabled until the backend supports them. Weighted course grades and retake/answer-release policy are separate work. Native quiz questions are no longer edited through the announcement/material dialog.
 
