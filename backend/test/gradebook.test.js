@@ -58,6 +58,15 @@ async function submitAnswers(quizId, questions, correctCount) {
 
 test("module grades weight every question equally across published quizzes", async () => {
   const first = await createPublishedQuiz("Long quiz", 5);
+  // The student retakes this quiz below, so allow two attempts.
+  assert.equal(
+    (await api(`/quizzes/${first.quizId}`, {
+      as: "teacher",
+      method: "PATCH",
+      body: { maxAttempts: 2 },
+    })).status,
+    200,
+  );
   const second = await createPublishedQuiz("Short quiz", 1);
   const draft = await api(`/modules/${context.moduleId}/quizzes`, {
     as: "teacher",

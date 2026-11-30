@@ -107,7 +107,7 @@ To keep account creation admin-only, open the Auth0 database connection settings
 3. In **Branding → Email Provider**, leave **Use my own email provider** off to use Auth0's built-in development provider. Ensure the **Change Password** email template is enabled. The built-in provider is limited to 10 emails/minute and is not for production.
 4. Run `npm run migrate` from `backend`, restart the backend, and sign in to the LMS as an account whose database role is administrator. Use **Invite person**. The invitee receives an Auth0 password-reset/setup email; after setting a password they sign in through the usual Auth0 login.
 
-The API rejects invitations from non-administrators, validates the requested role and module assignments, and never accepts a browser-supplied user ID as authority. Pending invites can be resent from **Invitations**. The admin modules and progress screens remain sample data; invited accounts and student retirement status are persisted.
+The API rejects invitations from non-administrators, validates the requested role and module assignments, and never accepts a browser-supplied user ID as authority. Pending invites can be resent from **Invitations**. Signed-in administrators can create, edit, hide, release, and archive course modules; archived modules stay in the database with their learning history and can be restored. Invited accounts, role changes, and student retirement status are also saved in the database. The progress preview screen still uses sample data.
 
 The database migration `004_remove_password_temp.sql` removes the unused legacy `users.passwordTemp` column and its stored values. Existing developer databases apply it the next time `npm run migrate` is run from `backend`; new databases no longer create the column.
 
@@ -233,6 +233,8 @@ Google Forms links have been replaced with a native multiple-choice builder. As 
 
 Student quiz titles open a separate tab/window (browser preferences decide which). Radio-button groups support keyboard navigation, unanswered questions block submission, and successful submissions show the score. Instructor previews never submit attempts. Quiz windows expire after two hours; signing out invalidates their launch context.
 
+Each quiz allows one attempt unless its instructor turns on retakes, up to 10 attempts in total. The API enforces the limit, including when a student submits twice at once, and keeps every score already recorded if the limit is lowered.
+
 Demo quizzes use browser-local storage and local practice scoring; they are cleared on sign-out. They are not official grades. Signed-in accounts use the quiz API without falling back to sample data. Run the backend and migrations before using signed-in quiz flows. The API validates Auth0 access tokens and derives each request's identity and roles from the database; it does not trust a user ID supplied by the browser. The API decides module permissions; live accounts are not hardcoded to Week 2 for quiz operations.
 
 Signed-in students can view quiz grades from **My progress**; instructors can view active student rosters and scores from **Gradebook** for modules assigned to them. Every question is worth one point, and the module grade is total points earned divided by the total number of questions across its published quizzes. The latest submitted attempt per quiz is used, and the grade appears only after every currently published quiz has a submitted attempt. Draft and unpublished quizzes do not count.
@@ -254,3 +256,4 @@ Run `npm test` in `frontend` for the frontend checks. Real session restoration,
 server-enforced retakes, and shared uploads still need the documented backend work.
 Demo files and quizzes persist in this browser; real shared uploads are disabled
 until `VITE_MATERIALS_API_ENABLED=true` is configured against an implemented API.
+

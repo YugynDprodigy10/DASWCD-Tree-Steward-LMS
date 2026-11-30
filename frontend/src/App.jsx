@@ -200,7 +200,8 @@ function CourseApp({ auth0, testLoginEnabled }) {
   const [user, setUser] = useState(null);
   const [role, setRole] = useState(restoredDemoRole);
   const [sessionMessage, setSessionMessage] = useState("");
-  const route = useRoute();
+  const modules = useCourseModules(user);
+  const route = useRoute(modules);
   const { moduleId } = route;
   const preview = role === "instructor" && route.preview;
   const page =
@@ -244,7 +245,6 @@ function CourseApp({ auth0, testLoginEnabled }) {
   const authSubject = auth0?.profile?.sub;
   const getAccessTokenSilently = auth0?.getAccessTokenSilently;
   const isResolvingAccount = Boolean(isAuthenticated && !user && !authMessage);
-  const modules = useCourseModules(user);
   const materials = useMaterials(user, moduleId, Boolean(role));
   const announcements = useAnnouncements(user, moduleId, Boolean(role));
   const isInstructor = role === "instructor" && !preview;
@@ -888,6 +888,11 @@ const navItems = isInstructor
           )}
           {page === "My progress" && (
             <>
+              <p className="helper">
+                To help improve the course, Steward Tree records how long you
+                spend on module pages and quizzes while the tab is open. Course
+                staff see totals for the class, not your individual activity.
+              </p>
               <Gradebook user={user} role="student" />
               <section className="progress-panel">
                 <h2>
