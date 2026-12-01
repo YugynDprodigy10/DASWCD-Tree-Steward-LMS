@@ -13,7 +13,7 @@ import sanitizeHtml from "sanitize-html";
 // files go from browser directly to private s3 using presigned POST forms. students view them through short-lived signed links
 
 const router = Router();
-// must match the contentType check in 009_module_lessons.sql
+// must match the contentType check in 014_module_lessons.sql
 const ALLOWED_TYPES = ["application/pdf", "video/mp4", "video/webm"];
 
 // size limits for a saved lesson. database doesn't enforce these so this is the only place to check
