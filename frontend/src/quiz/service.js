@@ -5,14 +5,13 @@ const seed = [
     moduleId: 2,
     title: "Tree identification",
     published: true,
-    maxAttempts: 1,
     attempts: [],
     order: 1,
     questions: [
       {
         id: "q1",
         text: "Which observation helps identify a tree?",
-        points: 2,
+        points: 1,
         choices: [
           { id: "c1", text: "Leaf shape and arrangement", isCorrect: true },
           { id: "c2", text: "The day of the week", isCorrect: false },
@@ -26,8 +25,11 @@ export function demoQuizzes() {
     const items = JSON.parse(localStorage.getItem(KEY) || JSON.stringify(seed));
     return items.map((quiz) => ({
       ...quiz,
-      maxAttempts: quiz.maxAttempts ?? 1,
       attempts: quiz.attempts || (quiz.lastScore ? [quiz.lastScore] : []),
+      questions: (quiz.questions || []).map((question) => ({
+        ...question,
+        points: 1,
+      })),
     }));
   } catch {
     return structuredClone(seed);
@@ -54,8 +56,6 @@ export function demoDelete(id) {
 export function questionError(q) {
   if (!q.text.trim() || q.text.length > 1000)
     return "Enter question text (up to 1,000 characters).";
-  if (!Number.isInteger(Number(q.points)) || q.points < 1 || q.points > 100)
-    return "Use 1–100 whole-number points.";
   if (
     q.choices.length < 2 ||
     q.choices.length > 6 ||
@@ -75,8 +75,8 @@ export function submitDemoAttempt(quiz, answers) {
     throw new Error("The quiz changed. Return to the module and reopen it.");
   }
   const attempts = current.attempts || [];
-  if (attempts.length >= (current.maxAttempts ?? 1))
-    throw new Error("No attempts remaining.");
+  // Each quiz is taken once.
+  if (attempts.length > 0) throw new Error("You've already taken this quiz.");
   const attempt = {
     id: crypto.randomUUID(),
     submittedAt: new Date().toISOString(),
@@ -88,8 +88,8 @@ export function submitDemoAttempt(quiz, answers) {
       (item) => String(item.id) === String(answers[question.id]),
     );
     if (!choice) throw new Error("Answer every question before submitting.");
-    attempt.maxScore += Number(question.points);
-    if (choice.isCorrect) attempt.score += Number(question.points);
+    attempt.maxScore += 1;
+    if (choice.isCorrect) attempt.score += 1;
   }
   demoSave({
     ...current,

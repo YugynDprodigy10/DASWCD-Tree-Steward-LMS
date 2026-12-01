@@ -17,6 +17,7 @@ import { plainTextHtml } from "./materials/content.js";
 import { useRoute } from "./navigation/useRoute.js";
 import { navigateRoute } from "./navigation/route.js";
 import Gradebook from "./gradebook/Gradebook.jsx";
+import StudentRoster from "./gradebook/StudentRoster.jsx";
 import { useAnnouncements } from "./announcements/useAnnouncements.js";
 import StudentAnalytics from "./activity/StudentAnalytics.jsx";
 import { useStudentActivity } from "./activity/useStudentActivity.js";
@@ -200,7 +201,8 @@ function CourseApp({ auth0, testLoginEnabled }) {
   const [user, setUser] = useState(null);
   const [role, setRole] = useState(restoredDemoRole);
   const [sessionMessage, setSessionMessage] = useState("");
-  const route = useRoute();
+  const { modules, ready: modulesReady } = useCourseModules(user);
+  const route = useRoute(modulesReady ? modules : "pending");
   const { moduleId } = route;
   const preview = role === "instructor" && route.preview;
   const page =
@@ -244,11 +246,9 @@ function CourseApp({ auth0, testLoginEnabled }) {
   const authSubject = auth0?.profile?.sub;
   const getAccessTokenSilently = auth0?.getAccessTokenSilently;
   const isResolvingAccount = Boolean(isAuthenticated && !user && !authMessage);
-  const modules = useCourseModules(user);
   const materials = useMaterials(user, moduleId, Boolean(role));
   const announcements = useAnnouncements(user, moduleId, Boolean(role));
   const isInstructor = role === "instructor" && !preview;
-  const canEdit = isInstructor && moduleId === 2;
   const canEditQuiz = isInstructor && (user ? true : moduleId === 2);
   const { quizzes: moduleQuizzes, error: quizError } = useModuleQuizzes(
     user,
@@ -267,6 +267,9 @@ function CourseApp({ auth0, testLoginEnabled }) {
   });
   const moduleIndex = modules.findIndex((item) => item.id === moduleId);
   const currentModule = modules[moduleIndex] ?? modules[0];
+  // Signed-in instructors edit the modules they're assigned to (the API checks
+  // this too); the demo keeps its sample Week 2 module.
+  const canEdit = isInstructor && (user ? Boolean(currentModule?.assigned) : moduleId === 2);
   const previousModule = moduleIndex > 0 ? modules[moduleIndex - 1] : null;
   const nextModule =
     moduleIndex >= 0 && moduleIndex < modules.length - 1
@@ -275,7 +278,7 @@ function CourseApp({ auth0, testLoginEnabled }) {
   // If an admin hid the module in the address bar, open the first visible one.
   const firstVisibleModuleId = modules[0]?.id;
   useEffect(() => {
-    if (moduleIndex === -1 && firstVisibleModuleId) {
+    if (modulesReady && moduleIndex === -1 && firstVisibleModuleId) {
       navigateRoute({
         moduleId: firstVisibleModuleId,
         page: "Home",
@@ -283,7 +286,7 @@ function CourseApp({ auth0, testLoginEnabled }) {
         builderId: null,
       });
     }
-  }, [moduleIndex, firstVisibleModuleId]);
+  }, [modulesReady, moduleIndex, firstVisibleModuleId]);
   const materialIds = new Set(materials.items.map((item) => item.id));
   const shownBlocks = [
     ...blocks.filter(
@@ -421,6 +424,17 @@ function CourseApp({ auth0, testLoginEnabled }) {
       });
     }
   }
+  async function deleteAnnouncement(block) {
+    if (!canEdit) throw new Error("You cannot edit this module.");
+    if (user) {
+      await announcements.remove(block.id);
+    } else {
+      setBlocks((previous) => previous.filter((item) => item.id !== block.id));
+    }
+    setEditor(null);
+    setMessage(`Deleted the announcement “${block.title}”.`);
+  }
+
   async function saveBlock(values, file, onProgress) {
     if (!canEdit) throw new Error("You cannot edit this module.");
     if (values.type === "Learning material") {
@@ -642,7 +656,8 @@ const navItems = isInstructor
             </div>
             {page === "Home" && (
               <span className="week-count">
-                WEEK {String(moduleId).padStart(2, "0")} / 12
+                WEEK {String(Math.max(moduleIndex, 0) + 1).padStart(2, "0")} /{" "}
+                {String(modules.length).padStart(2, "0")}
               </span>
             )}
           </div>
@@ -874,17 +889,11 @@ const navItems = isInstructor
           )}
           {page === "Analytics" && <StudentAnalytics user={user} />}
           {page === "Students" && (
-            <section className="empty-state">
-              <span aria-hidden="true">♧</span>
-              <h2>Your roster will live here.</h2>
-              <p>
-                Student enrollment is not connected in this prototype. No real
-                student records are displayed.
-              </p>
-              <button className="secondary" onClick={() => navigate("Home")}>
-                Back to module
-              </button>
-            </section>
+            <StudentRoster
+              user={user}
+              moduleId={moduleId}
+              moduleTitle={currentModule?.title}
+            />
           )}
           {page === "My progress" && (
             <>
@@ -941,6 +950,7 @@ const navItems = isInstructor
           block={editor.block}
           onClose={() => setEditor(null)}
           onSave={saveBlock}
+          onDelete={deleteAnnouncement}
         />
       )}
       {detail && (

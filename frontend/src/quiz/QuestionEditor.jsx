@@ -6,7 +6,6 @@ export default function QuestionEditor({ question, onSave, onClose, busy, server
   const [value, setValue] = useState(
     question || {
       text: "",
-      points: 1,
       choices: [
         { text: "", isCorrect: false },
         { text: "", isCorrect: false },
@@ -36,7 +35,7 @@ export default function QuestionEditor({ question, onSave, onClose, busy, server
             onSave({
               ...value,
               text: value.text.trim(),
-              points: Number(value.points),
+              points: 1,
               choices: value.choices.map((c) => ({
                 ...c,
                 text: c.text.trim(),
@@ -53,17 +52,7 @@ export default function QuestionEditor({ question, onSave, onClose, busy, server
             value={value.text}
             onChange={(e) => setValue({ ...value, text: e.target.value })}
           />
-          <label htmlFor="question-points">Points</label>
-          <input
-            id="question-points"
-            type="number"
-            min="1"
-            max="100"
-            step="1"
-            required
-            value={value.points}
-            onChange={(e) => setValue({ ...value, points: e.target.value })}
-          />
+          <p className="helper">Each question is worth 1 point.</p>
           <fieldset>
             <legend>Answer choices — select the correct answer</legend>
             {value.choices.map((c, i) => (

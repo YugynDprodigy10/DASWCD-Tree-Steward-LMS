@@ -67,9 +67,19 @@ export function useAnnouncements(user, moduleId, enabled) {
     return announcement;
   }
 
+  async function remove(id) {
+    if (!user) throw new Error("Sign in to delete announcements.");
+    await apiRequest(user, `/announcements/${encodeURIComponent(id)}`, "DELETE");
+    setState((previous) => ({
+      ...previous,
+      items: previous.items.filter((item) => item.id !== id),
+    }));
+  }
+
   return {
     items: enabled && user && state.key === key ? state.items : [],
     error: enabled && user && state.key === key ? state.error : "",
     save,
+    remove,
   };
 }

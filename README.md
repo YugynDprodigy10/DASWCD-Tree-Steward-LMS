@@ -107,7 +107,11 @@ To keep account creation admin-only, open the Auth0 database connection settings
 3. In **Branding → Email Provider**, leave **Use my own email provider** off to use Auth0's built-in development provider. Ensure the **Change Password** email template is enabled. The built-in provider is limited to 10 emails/minute and is not for production.
 4. Run `npm run migrate` from `backend`, restart the backend, and sign in to the LMS as an account whose database role is administrator. Use **Invite person**. The invitee receives an Auth0 password-reset/setup email; after setting a password they sign in through the usual Auth0 login.
 
-The API rejects invitations from non-administrators, validates the requested role and module assignments, and never accepts a browser-supplied user ID as authority. Pending invites can be resent from **Invitations**. The admin people, modules, and progress screens remain sample data; only invitation-created accounts are persisted at this stage.
+The API rejects invitations from non-administrators, validates the requested role and module assignments, and never accepts a browser-supplied user ID as authority. Pending invites can be resent from **Invitations**. Signed-in administrators can create, edit, hide, release, and archive course modules; archived modules stay in the database with their learning history and can be restored. Invited accounts, role changes, and student retirement status are also saved in the database. The progress preview screen still uses sample data.
+
+Students can open a module's quizzes and announcements only when they are enrolled in it. Invited students are enrolled in every active module unless the administrator picks specific modules, and every new module enrolls all active students automatically. Administrators change a student's modules from **People → Role & modules**; a removed module is marked inactive rather than deleted, so the student's scores are kept. Migration `011_enroll_existing_students.sql` enrolls students who were invited before enrollment existed. Archived modules and retired students are left out of the gradebook.
+
+Signed-in instructors can create, edit, and delete announcements in the modules they are assigned to.
 
 The database migration `004_remove_password_temp.sql` removes the unused legacy `users.passwordTemp` column and its stored values. Existing developer databases apply it the next time `npm run migrate` is run from `backend`; new databases no longer create the column.
 
@@ -161,9 +165,10 @@ After delivery is configured, customize or enable the relevant templates under *
 
 ### Administrator and account-recovery preview
 
-Choose **Test administrator** to enter the administrator workspace using the seeded LMS account. The invite form creates real LMS and Auth0 accounts and sends Auth0 password setup emails when backend Management API configuration is present. The admin people, module, and progress screens remain illustrative local data.
+Choose **Test administrator** to enter the administrator workspace using the seeded LMS account. The invite form creates real LMS and Auth0 accounts and sends Auth0 password setup emails when backend Management API configuration is present. The admin module and progress screens remain illustrative local data; the People directory is backed by the database for signed-in administrators.
 
 - **Invite person** creates a real account when authenticated as an administrator and the backend Auth0 settings above are configured. Duplicate email addresses are rejected without regard to capitalization.
+- In **People**, administrators can change a user's role and instructor module assignments. Student enrollments and learning history are retained when roles change; at least one administrator must remain. Administrators can also retire students to disable their sign-in and restore them later.
 - In **Invitations**, resend setup emails for pending real accounts. The sample preview workflow remains available when viewing the interface without an authenticated admin account.
 - In **People**, change an email while retaining the same account and progress, add a sample person, assign student/instructor/administrator roles with confirmation for administrator access, remove/restore people, request a sample password reset, or deactivate/reactivate an account.
 - In **Modules**, add/edit module details, independently toggle student and instructor visibility, preview each audience catalog, and select active assigned instructors. New modules start hidden from both audiences. Inactive instructors retain their assignments but are not displayed as active module instructors.
@@ -228,17 +233,19 @@ Repository admins should follow [GitHub setup](docs/github-setup.md) to enable b
 
 ## Built-in quizzes
 
-Google Forms links have been replaced with a native multiple-choice builder. As the test instructor, open Create → Quiz or use the Quizzes section in a module. Create a draft, add questions with 2–6 choices and exactly one correct answer, assign 1–100 points, and publish. Published questions are read-only until unpublished; the API rejects question changes after submissions.
+Google Forms links have been replaced with a native multiple-choice builder. As the test instructor, open Create → Quiz or use the Quizzes section in a module. Create a draft, add questions worth one point each with 2–6 choices and exactly one correct answer, and publish. Published questions are read-only until unpublished; the API rejects question changes after submissions.
 
 Student quiz titles open a separate tab/window (browser preferences decide which). Radio-button groups support keyboard navigation, unanswered questions block submission, and successful submissions show the score. Instructor previews never submit attempts. Quiz windows expire after two hours; signing out invalidates their launch context.
 
-Each quiz allows one attempt unless its instructor turns on retakes, up to 10 attempts in total. The API enforces the limit, including when a student submits twice at once, and keeps every score already recorded if the limit is lowered.
+Each quiz is taken once; there are no retakes. The API enforces this, including when a student submits twice at once (a double-click counts once). Migration `013_one_attempt_per_quiz.sql` set any quiz that had retakes turned on back to one attempt; every attempt already submitted is kept.
 
 Demo quizzes use browser-local storage and local practice scoring; they are cleared on sign-out. They are not official grades. Signed-in accounts use the quiz API without falling back to sample data. Run the backend and migrations before using signed-in quiz flows. The API validates Auth0 access tokens and derives each request's identity and roles from the database; it does not trust a user ID supplied by the browser. The API decides module permissions; live accounts are not hardcoded to Week 2 for quiz operations.
 
-Signed-in students can view quiz grades from **My progress**; instructors can view active student rosters and scores from **Gradebook** for modules assigned to them. Published quizzes have equal weight within their module, regardless of each quiz's points. The module grade is the average of each quiz's percentage, uses the latest submitted attempt per quiz, and appears only after every currently published quiz has a submitted attempt. Draft and unpublished quizzes do not count. The gradebook reads the existing quiz and enrollment tables, so no additional database migration is needed.
+Signed-in students can view quiz grades from **My progress**; instructors can view scores from **Gradebook** and their roster from **Students** for modules assigned to them, and administrators see every module's progress from **Progress** in the admin workspace. Every question is worth one point, and the module grade is total points earned divided by the total number of questions across its published quizzes. The grade appears only after every currently published quiz has been taken. Draft and unpublished quizzes do not count.
 
-Final exams with written answers remain disabled until the backend supports them. Weighted course grades and retake/answer-release policy are separate work. Native quiz questions are no longer edited through the announcement/material dialog.
+Instructors (and administrators) can adjust a student's module grade from the gradebook, with an optional note the student sees. The calculated grade is always kept and shown next to the adjustment, and **Use calculated grade** removes the adjustment. Adjustments are stored in `moduleGradeAdjustments` (migration `012_grade_adjustments.sql`).
+
+Final exams with written answers remain disabled until the backend supports them. Weighted course grades and answer-release policy are separate work. Native quiz questions are no longer edited through the announcement/material dialog.
 
 Validation: `node --test frontend/test/quiz.test.js`, frontend lint/build, and browser checks for draft creation, required correct answer, publication, student visibility, separate-window launch, preview-only completion, required student answers, and demo scoring. The HTTP adapter tests mock responses; they do not constitute a live database integration test.
 
@@ -250,8 +257,8 @@ After merging main, both migrations and the seed queries ran successfully on an 
 ### Course navigation and material upload frontend
 
 See [the frontend handoff](docs/frontend-navigation-handoff.md) for same-tab quizzes,
-URL navigation, draft recovery, demo retake settings, and PDF/video material storage.
-Run `npm test` in `frontend` for the frontend checks. Real session restoration,
-server-enforced retakes, and shared uploads still need the documented backend work.
+URL navigation, draft recovery, and PDF/video material storage.
+Run `npm test` in `frontend` for the frontend checks. Real session restoration and shared uploads still need the documented backend work.
 Demo files and quizzes persist in this browser; real shared uploads are disabled
 until `VITE_MATERIALS_API_ENABLED=true` is configured against an implemented API.
+

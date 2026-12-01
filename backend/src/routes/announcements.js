@@ -162,4 +162,37 @@ router.patch("/announcements/:announcementId", async (req, res) => {
   res.json({ announcement: describeAnnouncement(updated.rows[0]) });
 });
 
+router.delete("/announcements/:announcementId", async (req, res) => {
+  const announcementId = toId(req.params.announcementId);
+  if (!announcementId) {
+    return res.status(404).json({ error: "Announcement not found." });
+  }
+
+  const existing = await pool.query(
+    `SELECT moduleID FROM modulePages
+     WHERE modulePageID = $1 AND pageType = 'announcement'`,
+    [announcementId],
+  );
+  const row = existing.rows[0];
+  if (!row) return res.status(404).json({ error: "Announcement not found." });
+  if (!(await canManageModule(req.user, row.moduleid))) {
+    return res.status(403).json({
+      error: "Only this module's instructors can delete this announcement.",
+    });
+  }
+
+  await inTransaction(async (client) => {
+    // Its page-time records point at it by key, so remove them with it.
+    await client.query(
+      "DELETE FROM studentPageViews WHERE moduleID = $1 AND pageKey = $2",
+      [row.moduleid, `content:${announcementId}`],
+    );
+    await client.query(
+      "DELETE FROM modulePages WHERE modulePageID = $1 AND pageType = 'announcement'",
+      [announcementId],
+    );
+  });
+  res.json({ deleted: true, id: announcementId });
+});
+
 export default router;

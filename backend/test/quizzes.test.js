@@ -36,6 +36,8 @@ test("only the module's instructor can create a quiz, and it starts as a draft",
 test("questions must have 2 to 6 choices and exactly one correct answer", async () => {
   const noCorrect = await api(`/quizzes/${quizId}/questions`, { as: "teacher", method: "POST", body: question("Q", 1, -1) });
   assert.equal(noCorrect.status, 400);
+  const weighted = await api(`/quizzes/${quizId}/questions`, { as: "teacher", method: "POST", body: question("Q", 2, 0) });
+  assert.equal(weighted.status, 400);
   const oneChoice = await api(`/quizzes/${quizId}/questions`, { as: "teacher", method: "POST", body: question("Q", 1, 0, 1) });
   assert.equal(oneChoice.status, 400);
   const twoCorrect = { text: "Q", choices: [{ text: "a", isCorrect: true }, { text: "b", isCorrect: true }] };
@@ -48,11 +50,11 @@ test("an empty quiz can't be published", async () => {
 });
 
 test("instructors build questions; students can't see drafts", async () => {
-  await api(`/quizzes/${quizId}/questions`, { as: "teacher", method: "POST", body: question("Which tree is native?", 2, 1) });
-  const second = await api(`/quizzes/${quizId}/questions`, { as: "teacher", method: "POST", body: question("Best watering time?", 3, 0) });
+  await api(`/quizzes/${quizId}/questions`, { as: "teacher", method: "POST", body: question("Which tree is native?", 1, 1) });
+  const second = await api(`/quizzes/${quizId}/questions`, { as: "teacher", method: "POST", body: question("Best watering time?", 1, 0) });
   assert.equal(second.status, 201);
   assert.equal(second.body.quiz.questions.length, 2);
-  assert.equal(second.body.quiz.totalPoints, 5);
+  assert.equal(second.body.quiz.totalPoints, 2);
 
   assert.equal((await api(`/quizzes/${quizId}`, { as: "student" })).status, 404);
   const list = await api(`/modules/${moduleId}/quizzes`, { as: "student" });
@@ -62,7 +64,7 @@ test("instructors build questions; students can't see drafts", async () => {
 test("editing a question replaces its choices; deleting removes it", async () => {
   const added = await api(`/quizzes/${quizId}/questions`, { as: "teacher", method: "POST", body: question("Temporary", 1, 0) });
   const temp = added.body.quiz.questions.at(-1);
-  const edited = await api(`/quizzes/${quizId}/questions/${temp.id}`, { as: "teacher", method: "PUT", body: question("Edited", 4, 1, 2) });
+  const edited = await api(`/quizzes/${quizId}/questions/${temp.id}`, { as: "teacher", method: "PUT", body: question("Edited", 1, 1, 2) });
   const editedQuestion = edited.body.quiz.questions.at(-1);
   assert.equal(editedQuestion.text, "Edited");
   assert.equal(editedQuestion.choices.length, 2);
@@ -113,8 +115,8 @@ test("students must answer every question, and the server scores the attempt", a
     body: { answers: [{ questionId: first.id, choiceId: correctFirst }, { questionId: second.id, choiceId: wrongSecond }] },
   });
   assert.equal(attempt.status, 201);
-  assert.equal(attempt.body.attempt.score, 2);
-  assert.equal(attempt.body.attempt.maxScore, 5);
+  assert.equal(attempt.body.attempt.score, 1);
+  assert.equal(attempt.body.attempt.maxScore, 2);
   assert.deepEqual(attempt.body.attempt.results.map((r) => r.correct), [true, false]);
 
   const mine = await api(`/quizzes/${quizId}/attempts/me`, { as: "student" });

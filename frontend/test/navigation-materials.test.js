@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readRoute, routeSearch } from '../src/navigation/route.js';
-import { attemptsRemaining, formatScore, policyError } from '../src/quiz/policy.js';
+import { formatScore } from '../src/quiz/policy.js';
 import { fileError, MAX_FILE_BYTES, saveMaterial } from '../src/materials/service.js';
 import { apiRequest } from '../src/api/client.js';
 import { demoQuizzes, demoSave, submitDemoAttempt } from '../src/quiz/service.js';
@@ -14,12 +14,7 @@ test('URLs preserve module, quiz, builder and preview; invalid routes get safe d
   assert.equal(readRoute('?module=2.5&page=Anything').page, 'Home');
 });
 
-test('attempt policy handles exhausted limits and an API without policy support', () => {
-  assert.equal(attemptsRemaining({ maxAttempts: 2 }, 1), 1);
-  assert.equal(attemptsRemaining({ maxAttempts: 1 }, 3), 0);
-  assert.equal(attemptsRemaining({}, 3), null);
-  assert.equal(policyError(2), '');
-  for (const value of [0, 11, 1.5, NaN]) assert.ok(policyError(value));
+test('scores are shown as points and a percentage', () => {
   assert.equal(formatScore({ score: 3, maxScore: 4 }), '3 / 4 points (75%)');
   assert.equal(formatScore({ score: 0, maxScore: 0 }), '0 / 0 points');
 });
@@ -55,17 +50,19 @@ test('legacy materials can be edited and plain text is safely converted for the 
   assert.match(plainTextHtml('<script>'), /&lt;script&gt;/);
 });
 
-test('demo attempts retain scores, enforce limits, and reject stale questions', () => {
+test('demo quizzes are taken once, keep the score, and reject stale questions', () => {
   const original = globalThis.localStorage;
   const data = new Map();
   globalThis.localStorage = { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) };
   try {
-    const quiz = demoSave({ ...demoQuizzes()[0], maxAttempts: 2 });
+    const quiz = demoSave({ ...demoQuizzes()[0] });
+    assert.equal(quiz.questions[0].points, 1);
     const correct = { q1: 'c1' };
-    assert.equal(submitDemoAttempt(quiz, correct).score, 2);
-    assert.equal(submitDemoAttempt(quiz, { q1: 'c2' }).score, 0);
-    assert.equal(demoQuizzes()[0].attempts.length, 2);
-    assert.throws(() => submitDemoAttempt(quiz, correct), /No attempts/);
+    const correctAttempt = submitDemoAttempt(quiz, correct);
+    assert.equal(correctAttempt.score, 1);
+    assert.equal(correctAttempt.maxScore, 1);
+    assert.equal(demoQuizzes()[0].attempts.length, 1);
+    assert.throws(() => submitDemoAttempt(quiz, { q1: 'c2' }), /already taken/);
     assert.throws(() => submitDemoAttempt({ ...quiz, questions: [] }, correct), /changed/);
   } finally { globalThis.localStorage = original; }
 });
@@ -90,4 +87,38 @@ test('401 requests prompt reauthentication; 403 keeps the session and reports pe
     globalThis.fetch = previousFetch;
     globalThis.window = previousWindow;
   }
+});
+
+test('links to modules beyond the sample list survive while the module list loads', async () => {
+  const { setAvailableModuleIds } = await import('../src/navigation/route.js');
+  try {
+    setAvailableModuleIds('pending');
+    assert.equal(readRoute('?module=15&page=Home').moduleId, 15);
+    setAvailableModuleIds([1, 15]);
+    assert.equal(readRoute('?module=15&page=Home').moduleId, 15);
+    assert.equal(readRoute('?module=3&page=Home').moduleId, 2, 'a module not in the list falls back');
+  } finally {
+    setAvailableModuleIds(null);
+  }
+});
+
+
+test('admin progress counts finished modules and averages module grades', async () => {
+  const { summarizeProgress, moduleComplete } = await import('../src/gradebook/summary.js');
+  const modules = [
+    { moduleId: 1, quizCount: 2, students: [
+      { studentId: 7, name: 'Bea', email: 'b@example.com', completedQuizCount: 2, grade: 80 },
+      { studentId: 8, name: 'Al', email: 'a@example.com', completedQuizCount: 1, grade: null },
+    ] },
+    { moduleId: 2, quizCount: 1, students: [
+      { studentId: 7, name: 'Bea', email: 'b@example.com', completedQuizCount: 1, grade: 95 },
+    ] },
+    { moduleId: 3, quizCount: 0, students: [
+      { studentId: 8, name: 'Al', email: 'a@example.com', completedQuizCount: 0, grade: null },
+    ] },
+  ];
+  const [al, bea] = summarizeProgress(modules);
+  assert.deepEqual([al.name, al.enrolled, al.completed, al.average], ['Al', 2, 0, null]);
+  assert.deepEqual([bea.name, bea.enrolled, bea.completed, bea.average], ['Bea', 2, 2, 87.5]);
+  assert.equal(moduleComplete(modules[2], modules[2].students[0]), false, 'no quizzes is not complete');
 });

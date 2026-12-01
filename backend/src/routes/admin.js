@@ -27,13 +27,40 @@ function toId(value) {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
+// Sets which modules a student is enrolled in. An empty list means every
+// active (unarchived) module, so a new student gets the whole course.
+// Modules left out are marked inactive rather than deleted, which keeps the
+// student's quiz scores and history tied to the module.
+async function setStudentEnrollment(client, userId, moduleIds) {
+  const targetIds = moduleIds.length
+    ? moduleIds
+    : (await client.query(
+        "SELECT moduleID FROM modules WHERE archived = FALSE ORDER BY moduleID",
+      )).rows.map((row) => row.moduleid);
+  for (const moduleId of targetIds) {
+    await client.query(
+      `INSERT INTO moduleStudents (moduleID, userID, status)
+       VALUES ($1, $2, 'active')
+       ON CONFLICT (moduleID, userID) DO UPDATE SET status = 'active'`,
+      [moduleId, userId],
+    );
+  }
+  await client.query(
+    `UPDATE moduleStudents SET status = 'inactive'
+     WHERE userID = $1 AND status = 'active' AND NOT (moduleID = ANY($2::int[]))`,
+    [userId, targetIds],
+  );
+  return targetIds;
+}
+
 function describeModule(row, instructors = []) {
   return {
     id: row.moduleid,
     title: row.name,
-    description: "",
+    description: row.description ?? "",
     studentsVisible: row.studentsvisible,
     instructorsVisible: row.instructorsvisible,
+    archived: row.archived ?? false,
     instructors,
     teacherIds: instructors.map((instructor) => instructor.id),
   };
@@ -58,7 +85,7 @@ router.get("/modules", async (req, res, next) => {
   try {
     const [moduleResult, teacherResult, assignmentResult] = await Promise.all([
       pool.query(
-        `SELECT moduleID, name, studentsVisible, instructorsVisible
+        `SELECT moduleID, name, description, studentsVisible, instructorsVisible, archived
          FROM modules ORDER BY moduleID`,
       ),
       pool.query(
@@ -98,6 +125,97 @@ router.get("/modules", async (req, res, next) => {
   }
 });
 
+
+function validateModule(body, creating = false) {
+  const values = {};
+  if (creating || Object.hasOwn(body ?? {}, "title")) {
+    const title = typeof body?.title === "string" ? body.title.trim() : "";
+    if (!title || title.length > 120) {
+      return { error: "Enter a module title between 1 and 120 characters." };
+    }
+    values.title = title;
+  }
+  if (creating || Object.hasOwn(body ?? {}, "description")) {
+    const description = typeof body?.description === "string" ? body.description.trim() : "";
+    if (description.length > 1000) {
+      return { error: "Module descriptions must be 1,000 characters or less." };
+    }
+    values.description = description;
+  }
+  if (Object.hasOwn(body ?? {}, "archived")) {
+    if (typeof body.archived !== "boolean") {
+      return { error: "Archive status must be true or false." };
+    }
+    values.archived = body.archived;
+  }
+  if (creating) values.archived = false;
+  if (Object.keys(values).length === 0) {
+    return { error: "Choose a title or description to update." };
+  }
+  return values;
+}
+
+router.post("/modules", async (req, res, next) => {
+  const values = validateModule(req.body, true);
+  if (values.error) return res.status(400).json({ error: values.error });
+  try {
+    const module = await inTransaction(async (client) => {
+      const result = await client.query(
+        `INSERT INTO modules (name, description, studentsVisible,
+                              instructorsVisible, archived)
+         VALUES ($1, $2, FALSE, FALSE, FALSE)
+         RETURNING moduleID, name, description, studentsVisible,
+                   instructorsVisible, archived`,
+        [values.title, values.description],
+      );
+      // The course is one program, so every active student joins new modules.
+      // Students still only see it once an admin releases it to students.
+      await client.query(
+        `INSERT INTO moduleStudents (moduleID, userID, status)
+         SELECT $1, userID, 'active' FROM users WHERE student = TRUE
+         ON CONFLICT (moduleID, userID) DO NOTHING`,
+        [result.rows[0].moduleid],
+      );
+      return result.rows[0];
+    });
+    return res.status(201).json({ module: describeModule(module) });
+  } catch (error) {
+    if (error.code === "23505") {
+      return res.status(409).json({ error: "A module with that title already exists." });
+    }
+    return next(error);
+  }
+});
+
+router.patch("/modules/:moduleId", async (req, res, next) => {
+  const moduleId = toId(req.params.moduleId);
+  if (!moduleId) return res.status(404).json({ error: "Module not found." });
+  const values = validateModule(req.body);
+  if (values.error) return res.status(400).json({ error: values.error });
+
+  const columns = { title: "name", description: "description", archived: "archived" };
+  const updates = Object.entries(values);
+  const setClause = updates
+    .map(([field], index) => `${columns[field]} = $${index + 1}`)
+    .join(", ");
+  try {
+    const result = await pool.query(
+      `UPDATE modules SET ${setClause}
+       WHERE moduleID = $${updates.length + 1}
+       RETURNING moduleID, name, description, studentsVisible,
+                 instructorsVisible, archived`,
+      [...updates.map(([, value]) => value), moduleId],
+    );
+    if (!result.rows[0]) return res.status(404).json({ error: "Module not found." });
+    return res.json({ module: describeModule(result.rows[0]) });
+  } catch (error) {
+    if (error.code === "23505") {
+      return res.status(409).json({ error: "A module with that title already exists." });
+    }
+    return next(error);
+  }
+});
+
 router.patch("/modules/:moduleId/teachers", async (req, res, next) => {
   const moduleId = toId(req.params.moduleId);
   const { teacherIds } = req.body ?? {};
@@ -113,7 +231,7 @@ router.patch("/modules/:moduleId/teachers", async (req, res, next) => {
   try {
     const updated = await inTransaction(async (client) => {
       const moduleResult = await client.query(
-        `SELECT moduleID, name, studentsVisible, instructorsVisible
+        `SELECT moduleID, name, description, studentsVisible, instructorsVisible, archived
          FROM modules WHERE moduleID = $1 FOR UPDATE`,
         [moduleId],
       );
@@ -218,11 +336,13 @@ router.get("/people", async (req, res, next) => {
               COALESCE(
                 array_agg(DISTINCT CASE
                   WHEN u.teacher THEN mt.moduleID
-                  WHEN u.student THEN ms.moduleID
+                  WHEN u.student OR (NOT u.teacher AND NOT u.administrator)
+                    THEN ms.moduleID
                   ELSE NULL
                 END) FILTER (WHERE CASE
                   WHEN u.teacher THEN mt.moduleID
-                  WHEN u.student THEN ms.moduleID
+                  WHEN u.student OR (NOT u.teacher AND NOT u.administrator)
+                    THEN ms.moduleID
                   ELSE NULL
                 END IS NOT NULL),
                 ARRAY[]::int[]
@@ -244,10 +364,174 @@ router.get("/people", async (req, res, next) => {
           : row.teacher
             ? "Instructor"
             : "Student",
-        status: "Active",
+        student: row.student,
+        status:
+          row.student || row.teacher || row.administrator ? "Active" : "Retired",
         modules: row.moduleids,
       })),
     });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.patch("/people/:userId/retirement", async (req, res, next) => {
+  const userId = toId(req.params.userId);
+  const { retired } = req.body ?? {};
+  if (!userId) return res.status(404).json({ error: "Student not found." });
+  if (typeof retired !== "boolean") {
+    return res.status(400).json({ error: "Choose whether the student is retired." });
+  }
+
+  try {
+    const updated = await inTransaction(async (client) => {
+      const current = await client.query(
+        `SELECT student, teacher, administrator
+         FROM users WHERE userID = $1 FOR UPDATE`,
+        [userId],
+      );
+      const user = current.rows[0];
+      if (!user) return null;
+      if (user.teacher || user.administrator) return { conflict: true };
+
+      const student = !retired;
+      if (user.student !== student) {
+        await client.query(
+          "UPDATE users SET student = $2 WHERE userID = $1",
+          [userId, student],
+        );
+      }
+      return { student };
+    });
+
+    if (!updated) return res.status(404).json({ error: "Student not found." });
+    if (updated.conflict) {
+      return res.status(409).json({ error: "Only student-only accounts can be retired here." });
+    }
+    return res.json({
+      person: {
+        id: userId,
+        student: updated.student,
+        status: updated.student ? "Active" : "Retired",
+      },
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.patch("/people/:userId/access", async (req, res, next) => {
+  const userId = toId(req.params.userId);
+  const { role, moduleIds } = req.body ?? {};
+  if (!userId) return res.status(404).json({ error: "Person not found." });
+  if (
+    !Object.hasOwn(roleColumns, role) ||
+    !Array.isArray(moduleIds) ||
+    moduleIds.some((id) => !Number.isInteger(id) || id <= 0) ||
+    new Set(moduleIds).size !== moduleIds.length ||
+    (role === "administrator" && moduleIds.length > 0)
+  ) {
+    return res.status(400).json({ error: "Choose a valid role and module assignment." });
+  }
+
+  try {
+    const updated = await inTransaction(async (client) => {
+      const current = await client.query(
+        `SELECT student, teacher, administrator
+         FROM users WHERE userID = $1 FOR UPDATE`,
+        [userId],
+      );
+      if (!current.rows[0]) return null;
+
+      const previous = current.rows[0];
+      if (userId === req.user.id && role !== "administrator") {
+        return { conflict: "You cannot remove your own administrator access." };
+      }
+      if (
+        previous.administrator &&
+        role !== "administrator"
+      ) {
+        // Lock every administrator row, so two admins removing each other's
+        // access at the same moment can't leave the LMS with no administrator.
+        const admins = await client.query(
+          "SELECT userID FROM users WHERE administrator = TRUE ORDER BY userID FOR UPDATE",
+        );
+        const remainingAdmins = admins.rows.filter((row) => row.userid !== userId);
+        if (remainingAdmins.length === 0) {
+          return { conflict: "At least one administrator account must remain." };
+        }
+      }
+
+      if (moduleIds.length) {
+        const modules = await client.query(
+          "SELECT moduleID FROM modules WHERE moduleID = ANY($1)",
+          [moduleIds],
+        );
+        if (modules.rowCount !== moduleIds.length) {
+          return { invalidModules: true };
+        }
+      }
+
+      const student = role === "student";
+      const teacher = role === "instructor";
+      const administrator = role === "administrator";
+      await client.query(
+        `UPDATE users
+         SET student = $2, teacher = $3, administrator = $4
+         WHERE userID = $1`,
+        [userId, student, teacher, administrator],
+      );
+
+      await client.query("DELETE FROM moduleTeachers WHERE userID = $1", [userId]);
+      for (const moduleId of teacher ? moduleIds : []) {
+        await client.query(
+          "INSERT INTO moduleTeachers (moduleID, userID) VALUES ($1, $2)",
+          [moduleId, userId],
+        );
+      }
+
+      if (student) {
+        // An empty list keeps the student's current modules; someone who has
+        // never been enrolled (for example a former instructor) gets the
+        // whole course, like a newly invited student.
+        const hasEnrollment = await client.query(
+          "SELECT 1 FROM moduleStudents WHERE userID = $1 LIMIT 1",
+          [userId],
+        );
+        if (moduleIds.length || !hasEnrollment.rowCount) {
+          await setStudentEnrollment(client, userId, moduleIds);
+        }
+      }
+      const assignedModules = teacher
+        ? moduleIds
+        : student
+          ? (
+              await client.query(
+                `SELECT moduleID FROM moduleStudents
+                 WHERE userID = $1 AND status = 'active'
+                 ORDER BY moduleID`,
+                [userId],
+              )
+            ).rows.map((row) => row.moduleid)
+          : [];
+
+      return {
+        person: {
+          id: userId,
+          role: roleColumns[role][0],
+          student,
+          status: "Active",
+          modules: assignedModules,
+        },
+      };
+    });
+
+    if (!updated) return res.status(404).json({ error: "Person not found." });
+    if (updated.conflict) return res.status(409).json({ error: updated.conflict });
+    if (updated.invalidModules) {
+      return res.status(400).json({ error: "Choose existing modules." });
+    }
+    return res.json({ person: updated.person });
   } catch (error) {
     return next(error);
   }
@@ -270,8 +554,8 @@ function validateInvite(body) {
   if (!Array.isArray(moduleIds) ||
       moduleIds.some((id) => !Number.isInteger(id) || id <= 0) ||
       new Set(moduleIds).size !== moduleIds.length ||
-      (role !== "instructor" && moduleIds.length > 0)) {
-    return { error: "Choose valid module assignments for this instructor." };
+      (role === "administrator" && moduleIds.length > 0)) {
+    return { error: "Choose valid module assignments for this person." };
   }
   return { name, email, role, moduleIds };
 }
@@ -318,6 +602,7 @@ async function createInvite(req, res, next) {
     }
     let transactionOpen = false;
     let user;
+    let enrolledModuleIds = invite.moduleIds;
     try {
       await client.query("BEGIN");
       transactionOpen = true;
@@ -344,6 +629,9 @@ async function createInvite(req, res, next) {
             [moduleId, user.userid],
           );
         }
+      }
+      if (invite.role === "student") {
+        enrolledModuleIds = await setStudentEnrollment(client, user.userid, invite.moduleIds);
       }
       await client.query("COMMIT");
       transactionOpen = false;
@@ -384,7 +672,7 @@ async function createInvite(req, res, next) {
         name: user.displayname,
         email: user.email,
         role: displayRole,
-        modules: invite.moduleIds,
+        modules: enrolledModuleIds,
         status: "Pending",
         auth0Managed: true,
       },
@@ -408,7 +696,12 @@ router.get("/invitations", async (req, res, next) => {
       `SELECT u.userID, u.displayName, u.email, u.student, u.teacher,
               u.administrator, mt.moduleID
        FROM users u
-       LEFT JOIN moduleTeachers mt ON mt.userID = u.userID
+       LEFT JOIN LATERAL (
+         SELECT moduleID FROM moduleTeachers WHERE userID = u.userID AND u.teacher
+         UNION
+         SELECT moduleID FROM moduleStudents
+         WHERE userID = u.userID AND u.student AND status = 'active'
+       ) mt ON TRUE
        WHERE u.auth0InvitePending = TRUE
        ORDER BY u.displayName, mt.moduleID`,
     );
@@ -467,3 +760,4 @@ router.post("/invitations/:userId/resend", async (req, res, next) => {
 });
 
 export default router;
+

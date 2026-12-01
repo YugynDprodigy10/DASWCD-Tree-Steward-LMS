@@ -2,12 +2,25 @@ import { useState } from "react";
 import Modal from "./Modal";
 
 // Edits an announcement. Learning materials use the full-page LessonEditor.
-export default function BlockEditor({ block, onSave, onClose }) {
+export default function BlockEditor({ block, onSave, onClose, onDelete }) {
   const [title, setTitle] = useState(block?.title || "");
   const [description, setDescription] = useState(block?.description || "");
   const [published, setPublished] = useState(block?.published || false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+
+  async function remove() {
+    if (busy) return;
+    setError("");
+    setBusy(true);
+    try {
+      await onDelete(block);
+    } catch (failure) {
+      setError(failure.message);
+      setBusy(false);
+    }
+  }
 
   async function submit(event) {
     event.preventDefault();
@@ -38,7 +51,19 @@ export default function BlockEditor({ block, onSave, onClose }) {
             Visible to students
           </label>
           {error && <p role="alert" className="notice">{error}</p>}
+          {confirmingDelete && (
+            <div role="alert" className="notice">
+              <p>Delete “{block.title}”? Students will no longer see it, and this can't be undone.</p>
+              <div className="dialog-actions">
+                <button type="button" className="secondary" onClick={() => setConfirmingDelete(false)}>Keep it</button>
+                <button type="button" className="primary" onClick={remove}>{busy ? "Deleting…" : "Delete announcement"}</button>
+              </div>
+            </div>
+          )}
           <div className="dialog-actions">
+            {block?.id && onDelete && !confirmingDelete && (
+              <button type="button" className="secondary" onClick={() => setConfirmingDelete(true)}>Delete</button>
+            )}
             <button type="button" className="secondary" onClick={onClose}>Cancel</button>
             <button type="submit" className="primary">{busy ? "Saving…" : "Save announcement"}</button>
           </div>
