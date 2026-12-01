@@ -169,6 +169,7 @@ export function createAuthTestContext(prefix) {
       await pool.query("DELETE FROM modulePages WHERE moduleID = $1", [moduleId]);
       await pool.query("DELETE FROM moduleTeachers WHERE moduleID = $1", [moduleId]);
       await pool.query("DELETE FROM moduleStudents WHERE moduleID = $1", [moduleId]);
+      await pool.query("DELETE FROM moduleGradeAdjustments WHERE moduleID = $1", [moduleId]);
       await pool.query("DELETE FROM modules WHERE moduleID = $1", [moduleId]);
     }
     if (insertedLocalTestUserId) {
@@ -180,6 +181,10 @@ export function createAuthTestContext(prefix) {
       // Retry once in case another file enrolls them at the same moment.
       for (let attempt = 1; ; attempt += 1) {
         try {
+          await pool.query(
+            "DELETE FROM moduleGradeAdjustments WHERE userID = ANY($1) OR updatedBy = ANY($1)",
+            [ids],
+          );
           await pool.query("DELETE FROM moduleStudents WHERE userID = ANY($1)", [ids]);
           await pool.query("DELETE FROM moduleTeachers WHERE userID = ANY($1)", [ids]);
           await pool.query("DELETE FROM users WHERE userID = ANY($1)", [ids]);

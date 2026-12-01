@@ -5,7 +5,6 @@ const seed = [
     moduleId: 2,
     title: "Tree identification",
     published: true,
-    maxAttempts: 1,
     attempts: [],
     order: 1,
     questions: [
@@ -26,7 +25,6 @@ export function demoQuizzes() {
     const items = JSON.parse(localStorage.getItem(KEY) || JSON.stringify(seed));
     return items.map((quiz) => ({
       ...quiz,
-      maxAttempts: quiz.maxAttempts ?? 1,
       attempts: quiz.attempts || (quiz.lastScore ? [quiz.lastScore] : []),
       questions: (quiz.questions || []).map((question) => ({
         ...question,
@@ -77,8 +75,8 @@ export function submitDemoAttempt(quiz, answers) {
     throw new Error("The quiz changed. Return to the module and reopen it.");
   }
   const attempts = current.attempts || [];
-  if (attempts.length >= (current.maxAttempts ?? 1))
-    throw new Error("No attempts remaining.");
+  // Each quiz is taken once.
+  if (attempts.length > 0) throw new Error("You've already taken this quiz.");
   const attempt = {
     id: crypto.randomUUID(),
     submittedAt: new Date().toISOString(),

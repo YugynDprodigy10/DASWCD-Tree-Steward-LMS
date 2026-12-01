@@ -58,15 +58,6 @@ async function submitAnswers(quizId, questions, correctCount) {
 
 test("module grades weight every question equally across published quizzes", async () => {
   const first = await createPublishedQuiz("Long quiz", 5);
-  // The student retakes this quiz below, so allow two attempts.
-  assert.equal(
-    (await api(`/quizzes/${first.quizId}`, {
-      as: "teacher",
-      method: "PATCH",
-      body: { maxAttempts: 2 },
-    })).status,
-    200,
-  );
   const second = await createPublishedQuiz("Short quiz", 1);
   const draft = await api(`/modules/${context.moduleId}/quizzes`, {
     as: "teacher",
@@ -95,17 +86,28 @@ test("module grades weight every question equally across published quizzes", asy
   );
   assert.equal("email" in module, false);
 
-  await submitAnswers(first.quizId, first.questions, first.questions.length);
+  // Each quiz is taken once: a second attempt is refused and the grade stays.
+  const retake = await api(`/quizzes/${first.quizId}/attempts`, {
+    as: "student",
+    method: "POST",
+    body: {
+      answers: first.questions.map((question) => ({
+        questionId: question.id,
+        choiceId: question.choices.find((choice) => choice.isCorrect).id,
+      })),
+    },
+  });
+  assert.equal(retake.status, 409);
   gradebook = await api("/gradebook", { as: "student" });
-  assert.equal(gradebook.body.modules[0].grade, 100);
-  assert.equal(gradebook.body.modules[0].quizzes[0].attemptCount, 2);
+  assert.equal(gradebook.body.modules[0].grade, 33.33);
+  assert.equal(gradebook.body.modules[0].quizzes[0].attemptCount, 1);
 
   const teacherGradebook = await api("/gradebook", { as: "teacher" });
   assert.equal(teacherGradebook.status, 200);
   assert.equal(teacherGradebook.body.modules.length, 1);
   assert.equal(teacherGradebook.body.modules[0].quizzes.length, 2);
   assert.equal(teacherGradebook.body.modules[0].students.length, 1);
-  assert.equal(teacherGradebook.body.modules[0].students[0].grade, 100);
+  assert.equal(teacherGradebook.body.modules[0].students[0].grade, 33.33);
   assert.equal(
     teacherGradebook.body.modules[0].students[0].email,
     context.emails.student,
@@ -113,5 +115,11 @@ test("module grades weight every question equally across published quizzes", asy
 
   assert.deepEqual((await api("/gradebook", { as: "otherTeacher" })).body.modules, []);
   assert.deepEqual((await api("/gradebook", { as: "outsider" })).body.modules, []);
-  assert.equal((await api("/gradebook", { as: "admin" })).status, 403);
+  // Admins see every module's gradebook, for the Progress screen.
+  const adminGradebook = await api("/gradebook", { as: "admin" });
+  assert.equal(adminGradebook.status, 200);
+  const adminModule = adminGradebook.body.modules.find(
+    (module) => module.moduleId === context.moduleId,
+  );
+  assert.equal(adminModule.students[0].grade, 33.33);
 });
