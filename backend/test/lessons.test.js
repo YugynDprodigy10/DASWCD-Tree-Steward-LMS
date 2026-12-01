@@ -40,7 +40,12 @@ before(async () => {
 after(async () => {
   mock.restoreAll();
   await pool.query("DELETE FROM lessonFiles WHERE moduleID = $1", [otherModuleId]);
-  await pool.query("DELETE FROM moduleLessons WHERE moduleID = $1", [otherModuleId]);
+    // lessons point at modulePages, so: files → lessons → pages
+  await pool.query(
+    "DELETE FROM moduleLessons WHERE lessonID IN (SELECT modulePageID FROM modulePages WHERE moduleID = $1)",
+    [otherModuleId],
+  );
+  await pool.query("DELETE FROM modulePages WHERE moduleID = $1", [otherModuleId]);
   await pool.query("DELETE FROM moduleTeachers WHERE moduleID = $1", [otherModuleId]);
   await pool.query("DELETE FROM modules WHERE moduleID = $1", [otherModuleId]);
   await context.cleanup();
@@ -297,4 +302,52 @@ test("deleting a lesson removes its files from S3 and the database", async () =>
   const lesson = await pool.query("SELECT 1 FROM moduleLessons WHERE lessonID = $1", [lessonId]);
   assert.equal(lesson.rowCount, 0);
   assert.equal((await api(`/lessons/${lessonId}`, { as: "teacher", method: "DELETE" })).status, 404);
+});
+
+// lessons are modulePages rows (pageType 'activity'), so they share the module's page order
+// with announcements and quizzes, and the list follows that order rather than creation time
+test("lessons get a place in the module's page order, and are listed in that order", async () => {
+  const text = [{ type: "text", html: "<p>Hi</p>" }];
+  const first = (await createLesson({ title: "Order A", content: text })).body.lesson;
+  const second = (await createLesson({ title: "Order B", content: text })).body.lesson;
+  assert.equal(second.order, first.order + 1, "a new lesson goes after the module's last page");
+
+  // swap the two pages' positions. it takes three steps because modulePageOrder is unique
+  // per module, so neither row can take the other's number while it's still in use
+  await pool.query("UPDATE modulePages SET modulePageOrder = -1 WHERE modulePageID = $1", [first.lessonId]);
+  await pool.query("UPDATE modulePages SET modulePageOrder = $1 WHERE modulePageID = $2", [first.order, second.lessonId]);
+  await pool.query("UPDATE modulePages SET modulePageOrder = $1 WHERE modulePageID = $2", [second.order, first.lessonId]);
+
+  const listed = (await api(`/modules/${moduleId}/lessons`, { as: "teacher" })).body.lessons;
+  const titles = listed.map((lesson) => lesson.title).filter((title) => title.startsWith("Order "));
+  assert.deepEqual(titles, ["Order B", "Order A"]);
+});
+
+// the activity tracker records "content:<id>" by looking the id up in modulePages,
+// so a lesson's id has to be its page's id for student time on it to count
+test("students' time on a published lesson is tracked under content:<lessonId>", async () => {
+  const text = [{ type: "text", html: "<p>Hi</p>" }];
+  const published = (await createLesson({ title: "Tracked lesson", published: true, content: text })).body.lesson;
+  const draft = (await createLesson({ title: "Hidden lesson", published: false, content: text })).body.lesson;
+
+  const view = (lessonId) => api("/activity/views", {
+    as: "student",
+    method: "POST",
+    body: {
+      visitId: crypto.randomUUID(),
+      moduleId,
+      pageKey: `content:${lessonId}`,
+      title: "ignored, the server uses the lesson's own title",
+      durationSeconds: 0,
+    },
+  });
+
+  assert.equal((await view(published.lessonId)).status, 200);
+  const stored = await pool.query(
+    "SELECT pageTitle FROM studentPageViews WHERE pageKey = $1 AND userID = $2",
+    [`content:${published.lessonId}`, users.student],
+  );
+  assert.equal(stored.rows[0].pagetitle, "Tracked lesson");
+
+  assert.equal((await view(draft.lessonId)).status, 404, "drafts aren't visible to students, so they can't be tracked");
 });

@@ -106,9 +106,11 @@ async function findFile(fileId) {
 // loads one lesson by id or null if there isn't one
 async function findLesson(lessonId, db = pool){
   const result = await db.query(
-    `SELECT lessonId, moduleId, title, content, published, updatedAt
-    FROM moduleLessons
-    WHERE lessonId = $1`,
+    `SELECT l.lessonId, p.moduleId, p.activityTitle AS title, l.content, p.published, l.updatedAt, 
+            p.modulePageOrder AS pageOrder
+    FROM moduleLessons l
+    JOIN modulePages p ON p.modulePageID = l.lessonID
+    WHERE l.lessonId = $1`,
     [lessonId]
   );
   return result.rows[0] ?? null;
@@ -130,6 +132,7 @@ function describeLesson(lesson, content){
     lessonId: lesson.lessonid,
     title: lesson.title,
     published: lesson.published,
+    order: lesson.pageorder,
     content: content,
     updatedAt: lesson.updatedat,
   };
@@ -224,10 +227,12 @@ router.get("/modules/:moduleId/lessons", async (req, res) => {
     return res.status(403).json({ error: "You are not part of this module." });
   }
   const lessons = await pool.query(
-    `SELECT lessonID, title, content, published, updatedAt
-    FROM moduleLessons
-    WHERE moduleID = $1 AND (published OR $2)
-    ORDER BY createdAt, lessonID`,
+    `SELECT l.lessonId, p.moduleId, p.activityTitle AS title, l.content, p.published, l.updatedAt, 
+            p.modulePageOrder AS pageOrder
+    FROM moduleLessons l
+    JOIN modulePages p ON p.modulePageID = l.lessonID
+    WHERE p.moduleID = $1 AND (p.published OR $2)
+    ORDER BY p.modulePageOrder`,
     [moduleId, manager]
   );
 
@@ -269,7 +274,7 @@ router.post("/modules/:moduleId/lessons", async (req, res) => {
   }
 
   const created = await inTransaction(async (client) => {
-    const moduleRow = await client.query("SELECT 1 FROM modules WHERE moduleID = $1", [moduleId]);
+    const moduleRow = await client.query("SELECT 1 FROM modules WHERE moduleID = $1 FOR UPDATE", [moduleId]);
     if (moduleRow.rowCount === 0) return null;
 
     const ids = fileIdsIn(lesson.content);
@@ -283,11 +288,20 @@ router.post("/modules/:moduleId/lessons", async (req, res) => {
       return { error: "One or more files can't be used. Upload them again." };
     }
 
+    const page = await client.query(
+      `INSERT INTO modulePages (moduleID, modulePageOrder, modulePageTitle, pageType, activityTitle, published)
+      SELECT $1, COALESCE(MAX(modulePageOrder), 0) + 1, $2, 'activity', $2, $3
+      FROM modulePages WHERE moduleID = $1
+      RETURNING modulePageID, activityTitle as title, published, modulePageOrder AS pageOrder`,
+      [moduleId, lesson.title, lesson.published],
+    );
+    const pageRow = page.rows[0];
+
     const inserted = await client.query(
-      `INSERT INTO moduleLessons (moduleID, title, content, published, createdBy)
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING lessonID, title, content, published, updatedAt`,
-      [moduleId, lesson.title, JSON.stringify(lesson.content), lesson.published, req.user.id],
+      `INSERT INTO moduleLessons (lessonID, content, createdBy)
+       VALUES ($1, $2, $3)
+       RETURNING lessonID, content, updatedAt`,
+      [pageRow.modulepageid, JSON.stringify(lesson.content), req.user.id],
     );
     const lessonRow = inserted.rows[0];
 
@@ -296,7 +310,7 @@ router.post("/modules/:moduleId/lessons", async (req, res) => {
       [lessonRow.lessonid, ids],
     );
 
-    return lessonRow;
+    return { ...pageRow, ...lessonRow};
   });
 
   if (!created) return res.status(404).json({ error: "Module not found." });
@@ -329,14 +343,24 @@ router.put("/lessons/:lessonId", async (req, res) => {
       return { error: "One or more files can't be used. Upload them again" };
     }
 
+    // title and published live on the lesson's page
+    const page = await client.query(
+      `UPDATE modulePages
+       SET modulePageTitle = $1, activityTitle = $1, published = $2
+       WHERE modulePageID = $3 AND pageType = 'activity'
+       RETURNING modulePageID, activityTitle AS title, published, modulePageOrder AS pageOrder`,
+      [lesson.title, lesson.published, lessonId],
+    );
+    if (page.rowCount === 0) return null;
+
+    // content lives on the lesson itself
     const updated = await client.query(
       `UPDATE moduleLessons
-      SET title = $1, content = $2, published = $3, updatedAt = now()
-      WHERE lessonID = $4
-      RETURNING lessonID, title, content, published, updatedAt`,
-      [lesson.title, JSON.stringify(lesson.content), lesson.published, lessonId],
+       SET content = $1, updatedAt = now()
+       WHERE lessonID = $2
+       RETURNING lessonID, content, updatedAt`,
+      [JSON.stringify(lesson.content), lessonId],
     );
-    if (updated.rowCount === 0) return null;
 
     await client.query(
       "UPDATE lessonFiles SET lessonID = $1 WHERE fileID = ANY($2)",
@@ -351,7 +375,7 @@ router.put("/lessons/:lessonId", async (req, res) => {
     );
 
     return {
-      lesson: updated.rows[0],
+      lesson: { ...page.rows[0], ...updated.rows[0] },
       removedKeys: removed.rows.map((file) => file.s3key),
     };
   });
@@ -389,10 +413,11 @@ router.delete("/lessons/:lessonId", async (req, res) => {
     await storage.deleteFile(file.s3key);
   }
 
-  // file rows first: lessonFiles.lessonID references moduleLessons, so the lesson can't go first
+  // child rows before parents: lessonFiles -> moduleLessons -> modulePages
   await inTransaction(async (client) => {
     await client.query("DELETE FROM lessonFiles WHERE lessonID = $1", [lessonId]);
     await client.query("DELETE FROM moduleLessons WHERE lessonID = $1", [lessonId]);
+    await client.query("DELETE FROM modulePages WHERE modulePageID = $1 AND pageType = 'activity'", [lessonId]);
   });
 
   res.status(204).end();

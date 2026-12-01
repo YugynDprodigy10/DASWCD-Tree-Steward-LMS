@@ -168,10 +168,13 @@ export function createAuthTestContext(prefix) {
         "DELETE FROM quizQuestions WHERE modulePageID IN (SELECT modulePageID FROM modulePages WHERE moduleID = $1)",
         [moduleId],
       );
-      await pool.query("DELETE FROM modulePages WHERE moduleID = $1", [moduleId]);
-      // lesson files reference lessons, and both reference the module, so they go first
+      // lesson rows point at modulePages now, so they go before the pages
       await pool.query("DELETE FROM lessonFiles WHERE moduleID = $1", [moduleId]);
-      await pool.query("DELETE FROM moduleLessons WHERE moduleID = $1", [moduleId]);
+      await pool.query(
+        "DELETE FROM moduleLessons WHERE lessonID IN (SELECT modulePageID FROM modulePages WHERE moduleID = $1)",
+        [moduleId],
+      );
+      await pool.query("DELETE FROM modulePages WHERE moduleID = $1", [moduleId]);
       await pool.query("DELETE FROM moduleTeachers WHERE moduleID = $1", [moduleId]);
       await pool.query("DELETE FROM moduleStudents WHERE moduleID = $1", [moduleId]);
       await pool.query("DELETE FROM modules WHERE moduleID = $1", [moduleId]);
