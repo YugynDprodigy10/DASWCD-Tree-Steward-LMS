@@ -175,7 +175,19 @@ export function createAuthTestContext(prefix) {
       await pool.query("DELETE FROM users WHERE userID = $1", [insertedLocalTestUserId]);
     }
     if (ids.length) {
-      await pool.query("DELETE FROM users WHERE userID = ANY($1)", [ids]);
+      // Students are enrolled in every module, including ones other test files
+      // create while this one runs, so clear this file's enrollments first.
+      // Retry once in case another file enrolls them at the same moment.
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          await pool.query("DELETE FROM moduleStudents WHERE userID = ANY($1)", [ids]);
+          await pool.query("DELETE FROM moduleTeachers WHERE userID = ANY($1)", [ids]);
+          await pool.query("DELETE FROM users WHERE userID = ANY($1)", [ids]);
+          break;
+        } catch (error) {
+          if (error.code !== "23503" || attempt === 3) throw error;
+        }
+      }
     }
     await new Promise((resolve) => jwksServer.close(resolve));
     await pool.end();

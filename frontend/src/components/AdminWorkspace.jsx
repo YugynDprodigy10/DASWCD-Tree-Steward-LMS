@@ -10,15 +10,17 @@ import "./AdminWorkspace.css";
 import { initialPeople, initialInvitations } from "../data/admin";
 const normalizeEmail = (value) => value.trim().toLowerCase();
 
-function ModuleChoices({ selected, onChange, modules }) {
+function ModuleChoices({ selected, onChange, modules, role = "Instructor" }) {
+  const student = role === "Student";
   return (
     <fieldset className="module-choices">
-      <legend>Assigned modules</legend>
+      <legend>{student ? "Enrolled modules" : "Assigned modules"}</legend>
       <p className="helper">
-        Choose the modules this instructor will manage. You can assign more
-        later.
+        {student
+          ? "Students take quizzes and read content only in modules they're enrolled in, once each module is released to students. New modules enroll every student automatically."
+          : "Choose the modules this instructor will manage. You can assign more later."}
       </p>
-      {modules.map((module) => (
+      {modules.filter((module) => !module.archived).map((module) => (
         <label className="checkbox-label" key={module.id}>
           <input
             type="checkbox"
@@ -44,9 +46,16 @@ function PersonForm({ person, mode, onSave, onClose, emailTaken, modules, liveIn
   const [name, setName] = useState(person?.name || "");
   const [email, setEmail] = useState(person?.email || "");
   const [role, setRole] = useState(person?.role || "Student");
-  const [assigned, setAssigned] = useState(
-    person?.role === "Instructor" ? person.modules : [],
-  );
+  const activeModuleIds = modules
+    .filter((module) => !module.archived)
+    .map((module) => module.id);
+  // Students start enrolled in the whole course; instructors start with none.
+  function defaultModulesFor(nextRole) {
+    if (nextRole === "Administrator") return [];
+    if (person?.role === nextRole) return person.modules ?? [];
+    return nextRole === "Student" ? activeModuleIds : [];
+  }
+  const [assigned, setAssigned] = useState(() => defaultModulesFor(role));
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const invite = mode === "invite" || mode === "add";
@@ -79,6 +88,10 @@ function PersonForm({ person, mode, onSave, onClose, emailTaken, modules, liveIn
             );
             return;
           }
+          if (role === "Student" && !emailOnly && assigned.length === 0) {
+            setError("Choose at least one module for this student, or retire them instead.");
+            return;
+          }
           if (role === "Administrator" && !emailOnly && !confirmAdmin) {
             setError("Confirm administrator access before saving.");
             return;
@@ -90,7 +103,7 @@ function PersonForm({ person, mode, onSave, onClose, emailTaken, modules, liveIn
               name: name.trim(),
               email: normalizeEmail(email),
               role,
-              modules: role === "Instructor" ? assigned : [],
+              modules: role === "Administrator" ? [] : assigned,
             });
           } catch (saveError) {
             setError(saveError.message || "Unable to save this invitation.");
@@ -135,7 +148,10 @@ function PersonForm({ person, mode, onSave, onClose, emailTaken, modules, liveIn
             <select
               id="person-role"
               value={role}
-              onChange={(event) => setRole(event.target.value)}
+              onChange={(event) => {
+                setRole(event.target.value);
+                setAssigned(defaultModulesFor(event.target.value));
+              }}
             >
               <option>Student</option>
               <option>Instructor</option>
@@ -146,9 +162,10 @@ function PersonForm({ person, mode, onSave, onClose, emailTaken, modules, liveIn
                 ? "This role is assigned in the LMS database and enforced by the API."
                 : "Choose the access this person needs. Administrator changes are a frontend preview only."}
             </p>
-            {role === "Instructor" && (
+            {role !== "Administrator" && (
               <ModuleChoices
                 modules={modules}
+                role={role}
                 selected={assigned}
                 onChange={setAssigned}
               />

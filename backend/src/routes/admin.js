@@ -27,6 +27,32 @@ function toId(value) {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
+// Sets which modules a student is enrolled in. An empty list means every
+// active (unarchived) module, so a new student gets the whole course.
+// Modules left out are marked inactive rather than deleted, which keeps the
+// student's quiz scores and history tied to the module.
+async function setStudentEnrollment(client, userId, moduleIds) {
+  const targetIds = moduleIds.length
+    ? moduleIds
+    : (await client.query(
+        "SELECT moduleID FROM modules WHERE archived = FALSE ORDER BY moduleID",
+      )).rows.map((row) => row.moduleid);
+  for (const moduleId of targetIds) {
+    await client.query(
+      `INSERT INTO moduleStudents (moduleID, userID, status)
+       VALUES ($1, $2, 'active')
+       ON CONFLICT (moduleID, userID) DO UPDATE SET status = 'active'`,
+      [moduleId, userId],
+    );
+  }
+  await client.query(
+    `UPDATE moduleStudents SET status = 'inactive'
+     WHERE userID = $1 AND status = 'active' AND NOT (moduleID = ANY($2::int[]))`,
+    [userId, targetIds],
+  );
+  return targetIds;
+}
+
 function describeModule(row, instructors = []) {
   return {
     id: row.moduleid,
@@ -133,15 +159,26 @@ router.post("/modules", async (req, res, next) => {
   const values = validateModule(req.body, true);
   if (values.error) return res.status(400).json({ error: values.error });
   try {
-    const result = await pool.query(
-      `INSERT INTO modules (name, description, studentsVisible,
-                            instructorsVisible, archived)
-       VALUES ($1, $2, FALSE, FALSE, FALSE)
-       RETURNING moduleID, name, description, studentsVisible,
-                 instructorsVisible, archived`,
-      [values.title, values.description],
-    );
-    return res.status(201).json({ module: describeModule(result.rows[0]) });
+    const module = await inTransaction(async (client) => {
+      const result = await client.query(
+        `INSERT INTO modules (name, description, studentsVisible,
+                              instructorsVisible, archived)
+         VALUES ($1, $2, FALSE, FALSE, FALSE)
+         RETURNING moduleID, name, description, studentsVisible,
+                   instructorsVisible, archived`,
+        [values.title, values.description],
+      );
+      // The course is one program, so every active student joins new modules.
+      // Students still only see it once an admin releases it to students.
+      await client.query(
+        `INSERT INTO moduleStudents (moduleID, userID, status)
+         SELECT $1, userID, 'active' FROM users WHERE student = TRUE
+         ON CONFLICT (moduleID, userID) DO NOTHING`,
+        [result.rows[0].moduleid],
+      );
+      return result.rows[0];
+    });
+    return res.status(201).json({ module: describeModule(module) });
   } catch (error) {
     if (error.code === "23505") {
       return res.status(409).json({ error: "A module with that title already exists." });
@@ -392,7 +429,7 @@ router.patch("/people/:userId/access", async (req, res, next) => {
     !Array.isArray(moduleIds) ||
     moduleIds.some((id) => !Number.isInteger(id) || id <= 0) ||
     new Set(moduleIds).size !== moduleIds.length ||
-    (role !== "instructor" && moduleIds.length > 0)
+    (role === "administrator" && moduleIds.length > 0)
   ) {
     return res.status(400).json({ error: "Choose a valid role and module assignment." });
   }
@@ -453,6 +490,18 @@ router.patch("/people/:userId/access", async (req, res, next) => {
         );
       }
 
+      if (student) {
+        // An empty list keeps the student's current modules; someone who has
+        // never been enrolled (for example a former instructor) gets the
+        // whole course, like a newly invited student.
+        const hasEnrollment = await client.query(
+          "SELECT 1 FROM moduleStudents WHERE userID = $1 LIMIT 1",
+          [userId],
+        );
+        if (moduleIds.length || !hasEnrollment.rowCount) {
+          await setStudentEnrollment(client, userId, moduleIds);
+        }
+      }
       const assignedModules = teacher
         ? moduleIds
         : student
@@ -505,8 +554,8 @@ function validateInvite(body) {
   if (!Array.isArray(moduleIds) ||
       moduleIds.some((id) => !Number.isInteger(id) || id <= 0) ||
       new Set(moduleIds).size !== moduleIds.length ||
-      (role !== "instructor" && moduleIds.length > 0)) {
-    return { error: "Choose valid module assignments for this instructor." };
+      (role === "administrator" && moduleIds.length > 0)) {
+    return { error: "Choose valid module assignments for this person." };
   }
   return { name, email, role, moduleIds };
 }
@@ -553,6 +602,7 @@ async function createInvite(req, res, next) {
     }
     let transactionOpen = false;
     let user;
+    let enrolledModuleIds = invite.moduleIds;
     try {
       await client.query("BEGIN");
       transactionOpen = true;
@@ -579,6 +629,9 @@ async function createInvite(req, res, next) {
             [moduleId, user.userid],
           );
         }
+      }
+      if (invite.role === "student") {
+        enrolledModuleIds = await setStudentEnrollment(client, user.userid, invite.moduleIds);
       }
       await client.query("COMMIT");
       transactionOpen = false;
@@ -619,7 +672,7 @@ async function createInvite(req, res, next) {
         name: user.displayname,
         email: user.email,
         role: displayRole,
-        modules: invite.moduleIds,
+        modules: enrolledModuleIds,
         status: "Pending",
         auth0Managed: true,
       },
@@ -643,7 +696,12 @@ router.get("/invitations", async (req, res, next) => {
       `SELECT u.userID, u.displayName, u.email, u.student, u.teacher,
               u.administrator, mt.moduleID
        FROM users u
-       LEFT JOIN moduleTeachers mt ON mt.userID = u.userID
+       LEFT JOIN LATERAL (
+         SELECT moduleID FROM moduleTeachers WHERE userID = u.userID AND u.teacher
+         UNION
+         SELECT moduleID FROM moduleStudents
+         WHERE userID = u.userID AND u.student AND status = 'active'
+       ) mt ON TRUE
        WHERE u.auth0InvitePending = TRUE
        ORDER BY u.displayName, mt.moduleID`,
     );
