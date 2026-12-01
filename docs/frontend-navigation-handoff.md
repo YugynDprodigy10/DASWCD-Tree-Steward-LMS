@@ -1,4 +1,4 @@
-# Course navigation, retakes, and learning materials
+# Course navigation, quiz attempts, and learning materials
 
 This change extends the existing frontend. It does not implement backend routes,
 database migrations, production authentication, or S3/MinIO provisioning.
@@ -17,9 +17,8 @@ database migrations, production authentication, or S3/MinIO provisioning.
 - Demo role selection survives refresh for two hours. Real prototype identities
   are deliberately not restored as authenticated sessions from browser storage:
   refreshing a real-account page requires sign-in again, keeping the destination.
-- Teacher retake settings support 1–10 total attempts. Demo attempts are retained
-  and limits enforced locally. Live controls are disabled unless the quiz response
-  explicitly advertises `capabilities.retakePolicy: true`.
+- Each quiz is taken once (retakes were removed). Demo quizzes enforce this locally;
+  the API enforces it for signed-in students, including simultaneous submissions.
 - Demo PDF/MP4/WebM files and metadata use IndexedDB. They survive refresh and
   sign-out on the same browser and are not shared or official course records.
   Demo quizzes also persist across sign-out so teacher/student flows can be tested.
@@ -37,17 +36,12 @@ that validated response. Return 401 for expired sessions and 403 for denied acce
 Never put authentication tokens in page URLs. The current frontend does not implement
 token refresh or claim that its demo-role expiry validates real sessions.
 
-## Backend handoff: quiz policy
+## Quiz policy (implemented)
 
-- Add `maxAttempts` (integer 1–10, total including initial attempt) to quiz detail
-  and list responses. Include `capabilities: { retakePolicy: true }` only once
-  enforcement is implemented. Missing policy is displayed as unknown, not enforced.
-- Extend existing `PATCH /api/quizzes/:id` to accept `{ title, maxAttempts }`.
-  Check instructor/module assignment or admin access server-side.
-- Existing `GET /api/quizzes/:id/attempts/me` supplies attempt history.
-- Enforce the limit transactionally on submission, including simultaneous requests,
-  and prevent retries from creating duplicate attempts (idempotency).
-- Preserve previous attempts and keep questions locked after submission.
+- Each quiz allows exactly one attempt. `POST /api/quizzes/:id/attempts` returns 409
+  for a second attempt; a per-student lock makes simultaneous submissions count once.
+- `GET /api/quizzes/:id/attempts/me` supplies the student's attempt.
+- Questions stay locked after a submission, and submitted attempts are never deleted.
 - Agree with the sponsor whether the highest or latest score counts toward grades,
   and when correct answers are revealed. The frontend displays attempt history and
   the latest score; it does not choose an official grade aggregation policy.
@@ -97,12 +91,11 @@ chooses presigned direct-to-storage uploads instead.
 
 Run `npm test`, `npm run lint`, and `npm run build` in `frontend`.
 
-Manual browser checks performed: instructor attempt settings, student same-tab
-quiz, answer restoration on refresh, Back/Forward, keyboard submission, two-attempt
-limit after refresh, and PDF demo save/open after refresh.
+Manual browser checks performed: student same-tab quiz, answer restoration on
+refresh, Back/Forward, keyboard submission, one attempt per quiz, and PDF demo
+save/open after refresh.
 
 Still requires backend integration testing: secure session restore/expiry, actual
-shared uploads and interrupted network retries, access to protected files, server
-retake enforcement under concurrency, and production deployment configuration.
+shared uploads and interrupted network retries, access to protected files, and production deployment configuration.
 Video transcript validation and file constraints have frontend checks; test real
 video playback, captions, mobile devices, and storage-quota failures before release.

@@ -117,3 +117,42 @@
     gap: 4px;
   }
 }
+
+.gradebook-adjusted {
+  color: #8a5a12 !important;
+}
+
+.gradebook-adjust {
+  margin-top: 8px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.gradebook-adjust-form {
+  display: grid;
+  gap: 6px;
+  min-width: 220px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.gradebook-adjust-form input {
+  width: 100%;
+  padding: 6px 8px;
+}
+
+.gradebook-adjust-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gradebook-adjust-actions button {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.roster-table td,
+.roster-table th {
+  vertical-align: top;
+}

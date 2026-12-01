@@ -8,6 +8,7 @@ import { adminRequest } from "../admin/service";
 import "./AdminWorkspace.css";
 
 import { initialPeople, initialInvitations } from "../data/admin";
+import AdminProgress from "../gradebook/AdminProgress.jsx";
 const normalizeEmail = (value) => value.trim().toLowerCase();
 
 function ModuleChoices({ selected, onChange, modules, role = "Instructor" }) {
@@ -841,9 +842,13 @@ export default function AdminWorkspace({ brand, user, onExit }) {
           {page === "Progress" && (
             <section className="admin-panel">
               <h2>Student progress</h2>
+              {user ? (
+                <AdminProgress user={user} />
+              ) : (
+              <>
               <p className="notice">
-                Illustrative values only. Real module completion and grades are
-                not connected.
+                Illustrative values only. Sign in as an administrator to see
+                real module completion and grades.
               </p>
               {students.map((person) => (
                 <div className="student-progress" key={person.id}>
@@ -861,6 +866,8 @@ export default function AdminWorkspace({ brand, user, onExit }) {
                   />
                 </div>
               ))}
+              </>
+              )}
             </section>
           )}
           {page === "Analytics" && <StudentAnalytics user={user} />}

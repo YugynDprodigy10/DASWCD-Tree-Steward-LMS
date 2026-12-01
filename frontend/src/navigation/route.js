@@ -8,10 +8,14 @@ export const pages = [
   "My progress",
 ];
 
+// null: the demo's 12 sample modules. "pending": a signed-in user's module
+// list is still loading, so any module number is kept for now.
 let availableModuleIds = null;
 
 export function setAvailableModuleIds(moduleIds) {
-  availableModuleIds = Array.isArray(moduleIds) ? new Set(moduleIds) : null;
+  availableModuleIds = moduleIds === "pending"
+    ? "pending"
+    : Array.isArray(moduleIds) ? new Set(moduleIds) : null;
 }
 
 export function readRoute(search = window.location.search) {
@@ -22,9 +26,11 @@ export function readRoute(search = window.location.search) {
     moduleId:
       Number.isSafeInteger(moduleId) &&
       moduleId >= 1 &&
-      (availableModuleIds
-        ? availableModuleIds.has(moduleId)
-        : moduleId <= 12)
+      (availableModuleIds === "pending"
+        ? true
+        : availableModuleIds
+          ? availableModuleIds.has(moduleId)
+          : moduleId <= 12)
         ? moduleId
         : 2,
     quizId: params.get("quiz") || null,

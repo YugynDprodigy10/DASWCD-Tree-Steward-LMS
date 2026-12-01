@@ -1,47 +1,25 @@
-import { useEffect, useState } from "react";
-import { quizRequest } from "../quiz/service.js";
+import GradeAdjuster from "./GradeAdjuster.jsx";
+import { formatPercent, useGradebook } from "./useGradebook.js";
 import "./gradebook.css";
-
-function formatPercent(value) {
-  return value === null ? "—" : `${Number(value).toFixed(2)}%`;
-}
 
 function formatScore(quiz) {
   if (quiz.percentage === null) return "Not attempted";
   return `${quiz.score}/${quiz.maxScore} · ${formatPercent(quiz.percentage)}`;
 }
 
+function AdjustedNote({ adjustment, calculatedGrade, audience }) {
+  if (!adjustment) return null;
+  return (
+    <small className="gradebook-adjusted">
+      {audience === "student" ? "Adjusted by your instructor" : "Adjusted"}
+      {` · calculated ${formatPercent(calculatedGrade)}`}
+      {adjustment.note ? ` · “${adjustment.note}”` : ""}
+    </small>
+  );
+}
+
 export default function Gradebook({ user, role }) {
-  const [state, setState] = useState({
-    key: null,
-    modules: [],
-    error: "",
-    loading: Boolean(user),
-  });
-  const key = `${user?.id ?? "demo"}:${role}`;
-
-  useEffect(() => {
-    if (!user) return undefined;
-
-    let active = true;
-    quizRequest(user, "/gradebook")
-      .then(({ modules }) => {
-        if (active) setState({ key, modules, error: "", loading: false });
-      })
-      .catch((error) => {
-        if (active) {
-          setState({ key, modules: [], error: error.message, loading: false });
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [key, user]);
-
-  const current = state.key === key
-    ? state
-    : { modules: [], error: "", loading: Boolean(user) };
+  const current = useGradebook(user);
   if (current.loading) return <p role="status">Loading gradebook…</p>;
   if (current.error) return <p className="notice" role="alert">{current.error}</p>;
   if (!user) {
@@ -68,9 +46,10 @@ export default function Gradebook({ user, role }) {
   return (
     <div className="gradebook">
       <p className="gradebook-note">
-        Each question is worth one point. The module grade is based on points
-        earned across all published quizzes and appears after every published
-        quiz has a submitted attempt; the latest attempt for each quiz is used.
+        Each question is worth one point, and each quiz is taken once. The
+        module grade is based on points earned across all published quizzes
+        and appears after every published quiz has been taken. Instructors can
+        adjust a module grade; the calculated grade is always kept.
       </p>
       {current.modules.map((module) => (
         <section className="gradebook-module" key={module.moduleId}>
@@ -110,6 +89,17 @@ export default function Gradebook({ user, role }) {
                               {student.completedQuizCount}/{module.quizCount} quizzes complete
                             </small>
                           )}
+                          <AdjustedNote
+                            adjustment={student.adjustment}
+                            calculatedGrade={student.calculatedGrade}
+                          />
+                          <GradeAdjuster
+                            key={`${student.studentId}-${student.adjustment?.updatedAt ?? "none"}`}
+                            user={user}
+                            module={module}
+                            student={student}
+                            onSaved={current.reload}
+                          />
                         </td>
                       </tr>
                     ))}
@@ -126,6 +116,11 @@ export default function Gradebook({ user, role }) {
                     {module.completedQuizCount}/{module.quizCount} quizzes complete
                   </span>
                 )}
+                <AdjustedNote
+                  adjustment={module.adjustment}
+                  calculatedGrade={module.calculatedGrade}
+                  audience="student"
+                />
               </p>
               {module.quizCount === 0 ? (
                 <p className="muted">No published quizzes count toward this module yet.</p>

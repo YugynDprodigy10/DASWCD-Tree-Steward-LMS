@@ -10,8 +10,11 @@ function subscribe(listener) {
   };
 }
 
+// Pass the module list, or "pending" while it is still loading.
 export function useRoute(modules) {
   const search = useSyncExternalStore(subscribe, () => window.location.search);
-  setAvailableModuleIds(modules?.map((module) => module.id) ?? null);
+  setAvailableModuleIds(
+    modules === "pending" ? "pending" : modules?.map((module) => module.id) ?? null,
+  );
   return readRoute(search);
 }

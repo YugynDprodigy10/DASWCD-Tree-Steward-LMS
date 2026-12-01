@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { demoQuizzes, quizRequest, submitDemoAttempt } from "./service.js";
-import { attemptsRemaining, formatScore } from "./policy.js";
+import { formatScore } from "./policy.js";
 import "./quiz.css";
 
 function readDraft(key) {
@@ -97,8 +97,8 @@ export default function QuizRunner({ quizId, user, preview, onBack }) {
     try {
       if (quiz.questions.some((question) => answers[question.id] === undefined))
         throw new Error("Answer every question before submitting.");
-      if (!preview && attemptsRemaining(quiz, attempts.length) === 0)
-        throw new Error("No attempts remaining.");
+      if (!preview && attempts.length > 0)
+        throw new Error("You've already taken this quiz.");
       const attempt = preview
         ? { preview: true }
         : user
@@ -122,8 +122,8 @@ export default function QuizRunner({ quizId, user, preview, onBack }) {
     }
   }
 
-  const remaining = quiz ? attemptsRemaining(quiz, attempts.length) : null;
-  const canAttempt = preview || remaining !== 0;
+  // Each quiz is taken once; instructor previews can be restarted.
+  const canAttempt = preview || attempts.length === 0;
   return (
     <div className="quiz-window">
       <a className="skip-link" href="#quiz-main">
@@ -165,9 +165,9 @@ export default function QuizRunner({ quizId, user, preview, onBack }) {
         )}
         {quiz && !preview && (
           <p role="status">
-            {remaining === null
-              ? "Attempt limits are not provided by the quiz service yet."
-              : `${remaining} of ${quiz.maxAttempts} attempts remaining.`}
+            {attempts.length === 0
+              ? "You can take this quiz once."
+              : "You've taken this quiz. Your score is below."}
           </p>
         )}
         {quiz && !result && canAttempt && (
@@ -222,15 +222,14 @@ export default function QuizRunner({ quizId, user, preview, onBack }) {
             {!result.preview && (
               <p className="quiz-score">{formatScore(result)}</p>
             )}
-            {canAttempt && (
+            {preview && (
               <button
                 onClick={() => {
                   setResult(null);
                   setAnswers({});
                 }}
               >
-                {" "}
-                {preview ? "Restart preview" : "Retake quiz"}
+                Restart preview
               </button>
             )}
           </section>

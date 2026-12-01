@@ -8,7 +8,6 @@ import {
 } from "./service";
 import "./quiz.css";
 import QuestionEditor from "./QuestionEditor.jsx";
-import RetakeSettings from "./RetakeSettings.jsx";
 
 // Creates a new quiz, or edits the quiz with openQuizId.
 export default function QuizWorkspace({
@@ -117,7 +116,6 @@ export default function QuizWorkspace({
             moduleId,
             title: title.trim(),
             published: false,
-            maxAttempts: 1,
             attempts: [],
             questions: [],
             order:
@@ -236,32 +234,6 @@ export default function QuizWorkspace({
                   />
                   <button disabled={busy}>Save title</button>
                 </form>
-              )}
-              {canEdit && (
-                <RetakeSettings
-                  key={`${selected.id}-${selected.maxAttempts}`}
-                  quiz={selected}
-                  supported={
-                    !user || selected.capabilities?.retakePolicy === true
-                  }
-                  busy={busy}
-                  onSave={(maxAttempts) =>
-                    run(async () => {
-                      const updated = user
-                        ? (
-                            await quizRequest(
-                              user,
-                              `/quizzes/${selected.id}`,
-                              "PATCH",
-                              { title: selected.title, maxAttempts },
-                            )
-                          ).quiz
-                        : demoSave({ ...selected, maxAttempts });
-                      setSelected(updated);
-                      setNotice("Attempt settings saved.");
-                    })
-                  }
-                />
               )}
               {selected.questions.map((q, i) => (
                 <article className="question-card" key={q.id}>
