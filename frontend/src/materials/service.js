@@ -125,6 +125,7 @@ function fromLesson(lesson, moduleId){
     type: "Learning material",
     title: lesson.title,
     published: lesson.published,
+    order: lesson.order,
     description: lessonSummary(content),
     transcript: content.find((block) => block.type === "video")?.transcript || "", content,
   };
