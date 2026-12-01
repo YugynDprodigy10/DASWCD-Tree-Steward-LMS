@@ -109,6 +109,10 @@ To keep account creation admin-only, open the Auth0 database connection settings
 
 The API rejects invitations from non-administrators, validates the requested role and module assignments, and never accepts a browser-supplied user ID as authority. Pending invites can be resent from **Invitations**. Signed-in administrators can create, edit, hide, release, and archive course modules; archived modules stay in the database with their learning history and can be restored. Invited accounts, role changes, and student retirement status are also saved in the database. The progress preview screen still uses sample data.
 
+Students can open a module's quizzes and announcements only when they are enrolled in it. Invited students are enrolled in every active module unless the administrator picks specific modules, and every new module enrolls all active students automatically. Administrators change a student's modules from **People → Role & modules**; a removed module is marked inactive rather than deleted, so the student's scores are kept. Migration `011_enroll_existing_students.sql` enrolls students who were invited before enrollment existed. Archived modules and retired students are left out of the gradebook.
+
+Signed-in instructors can create, edit, and delete announcements in the modules they are assigned to.
+
 The database migration `004_remove_password_temp.sql` removes the unused legacy `users.passwordTemp` column and its stored values. Existing developer databases apply it the next time `npm run migrate` is run from `backend`; new databases no longer create the column.
 
 For a new checkout:

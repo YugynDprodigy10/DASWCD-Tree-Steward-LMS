@@ -11,6 +11,7 @@ const created = [];
 before(() => context.setup());
 after(async () => {
   if (created.length) {
+    await pool.query("DELETE FROM moduleStudents WHERE moduleID = ANY($1)", [created]);
     await pool.query("DELETE FROM modules WHERE moduleID = ANY($1)", [created]);
   }
   await context.cleanup();

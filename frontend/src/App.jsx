@@ -248,7 +248,6 @@ function CourseApp({ auth0, testLoginEnabled }) {
   const materials = useMaterials(user, moduleId, Boolean(role));
   const announcements = useAnnouncements(user, moduleId, Boolean(role));
   const isInstructor = role === "instructor" && !preview;
-  const canEdit = isInstructor && moduleId === 2;
   const canEditQuiz = isInstructor && (user ? true : moduleId === 2);
   const { quizzes: moduleQuizzes, error: quizError } = useModuleQuizzes(
     user,
@@ -267,6 +266,9 @@ function CourseApp({ auth0, testLoginEnabled }) {
   });
   const moduleIndex = modules.findIndex((item) => item.id === moduleId);
   const currentModule = modules[moduleIndex] ?? modules[0];
+  // Signed-in instructors edit the modules they're assigned to (the API checks
+  // this too); the demo keeps its sample Week 2 module.
+  const canEdit = isInstructor && (user ? Boolean(currentModule?.assigned) : moduleId === 2);
   const previousModule = moduleIndex > 0 ? modules[moduleIndex - 1] : null;
   const nextModule =
     moduleIndex >= 0 && moduleIndex < modules.length - 1
@@ -421,6 +423,17 @@ function CourseApp({ auth0, testLoginEnabled }) {
       });
     }
   }
+  async function deleteAnnouncement(block) {
+    if (!canEdit) throw new Error("You cannot edit this module.");
+    if (user) {
+      await announcements.remove(block.id);
+    } else {
+      setBlocks((previous) => previous.filter((item) => item.id !== block.id));
+    }
+    setEditor(null);
+    setMessage(`Deleted the announcement “${block.title}”.`);
+  }
+
   async function saveBlock(values, file, onProgress) {
     if (!canEdit) throw new Error("You cannot edit this module.");
     if (values.type === "Learning material") {
@@ -941,6 +954,7 @@ const navItems = isInstructor
           block={editor.block}
           onClose={() => setEditor(null)}
           onSave={saveBlock}
+          onDelete={deleteAnnouncement}
         />
       )}
       {detail && (

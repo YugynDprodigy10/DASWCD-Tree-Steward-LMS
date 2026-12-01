@@ -25,7 +25,7 @@ test("admins can change roles and instructor assignments while preserving studen
       await api(path, {
         as: "admin",
         method: "PATCH",
-        body: { role: "student", moduleIds: [context.moduleId] },
+        body: { role: "administrator", moduleIds: [context.moduleId] },
       })
     ).status,
     400,

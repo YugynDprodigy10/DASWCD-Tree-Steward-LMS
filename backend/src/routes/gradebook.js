@@ -139,7 +139,8 @@ router.get("/", async (req, res) => {
     : `JOIN moduleStudents scope ON scope.moduleID = m.moduleID
        AND scope.userID = $1 AND scope.status = 'active'`;
   const studentJoin = teacherView
-    ? `LEFT JOIN moduleStudents ms ON ms.moduleID = m.moduleID AND ms.status = 'active'`
+    ? `LEFT JOIN moduleStudents ms ON ms.moduleID = m.moduleID AND ms.status = 'active'
+       AND ms.userID IN (SELECT userID FROM users WHERE student = TRUE)`
     : `LEFT JOIN moduleStudents ms ON ms.moduleID = m.moduleID
        AND ms.userID = $1 AND ms.status = 'active'`;
 
@@ -161,6 +162,7 @@ router.get("/", async (req, res) => {
      LEFT JOIN modulePages p
        ON p.moduleID = m.moduleID AND p.pageType = 'quiz' AND p.published = TRUE
      ${attemptColumns}
+     WHERE m.archived = FALSE
      ORDER BY m.moduleID, u.userID, p.modulePageOrder`,
     [req.user.id],
   );
