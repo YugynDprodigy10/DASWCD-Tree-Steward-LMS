@@ -18,6 +18,8 @@ import { useRoute } from "./navigation/useRoute.js";
 import { navigateRoute } from "./navigation/route.js";
 import Gradebook from "./gradebook/Gradebook.jsx";
 import StudentRoster from "./gradebook/StudentRoster.jsx";
+import CourseNotOpen from "./course/CourseNotOpen.jsx";
+import { courseNotOpen, showCourseNotOpen } from "./course/notOpen.js";
 import { useAnnouncements } from "./announcements/useAnnouncements.js";
 import StudentAnalytics from "./activity/StudentAnalytics.jsx";
 import { useStudentActivity } from "./activity/useStudentActivity.js";
@@ -204,7 +206,15 @@ function CourseApp({ auth0, testLoginEnabled }) {
   // module, then return to the admin workspace.
   const [adminInCourse, setAdminInCourse] = useState(false);
   const [sessionMessage, setSessionMessage] = useState("");
-  const { modules, ready: modulesReady } = useCourseModules(user);
+  const {
+    modules,
+    ready: modulesReady,
+    error: modulesError,
+    reload: reloadModules,
+  } = useCourseModules(user);
+  // A signed-in person with no modules to open (none released, none assigned,
+  // or the list failed to load) sees a clear message instead of an empty page.
+  const notOpen = courseNotOpen({ signedIn: Boolean(user), ready: modulesReady, moduleCount: modules.length });
   const route = useRoute(modulesReady ? modules : "pending");
   const { moduleId } = route;
   const preview = role === "instructor" && route.preview;
@@ -212,6 +222,7 @@ function CourseApp({ auth0, testLoginEnabled }) {
     role === "student" && !["Home", "My progress"].includes(route.page)
       ? "Home"
       : route.page;
+  const notOpenScreen = showCourseNotOpen({ notOpen, page, error: modulesError });
   const setModuleId = (moduleId) =>
     navigateRoute({ moduleId, page: "Home", quizId: null, builderId: null });
   const setPreview = (preview) => navigateRoute({ preview, page: "Home" });
@@ -643,6 +654,17 @@ const navItems = isInstructor
             />
           ) : (
           <>
+          {notOpenScreen ? (
+            <CourseNotOpen
+              audience={adminInCourse ? "admin" : role === "instructor" ? "instructor" : "student"}
+              email={user?.email}
+              error={modulesError}
+              onRetry={reloadModules}
+              onBackToAdmin={backToAdmin}
+            />
+          ) : (
+          <>
+          {!notOpen && (
           <div className="module-toolbar">
             <div>
               <label htmlFor="module-select">YOUR COURSE MODULES</label>
@@ -676,6 +698,7 @@ const navItems = isInstructor
               </button>
             )}
           </div>
+          )}
           <div className="page-heading">
             <div>
               <h1 ref={heading} tabIndex={-1}>
@@ -982,6 +1005,8 @@ const navItems = isInstructor
               browser
             </span>
           </footer>
+          </>
+          )}
           </>
           )}
         </main>

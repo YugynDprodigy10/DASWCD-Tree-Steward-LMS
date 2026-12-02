@@ -186,6 +186,7 @@ Choose **Test student** or **Test instructor** on the login screen to use the se
 - Select **Preview as student** to confirm that drafts and editing controls disappear. Use **Exit preview** to return.
 - Use the module selector or previous/next buttons to explore the course. Other modules are read-only in the instructor demo.
 - On a phone, navigation moves to the bottom; student preview remains available above the module heading.
+- If a signed-in student has no visible modules (for example, every module is hidden from students), Home shows **Your course hasn’t opened yet** with a **Check again** button instead of an empty page; **My progress** still works. Instructors with no assigned modules and administrators with no active modules see their own version of this screen. If the module list fails to load, every page shows **We couldn’t load your course** with **Try again**, and no sample modules are shown.
 
 ## Check and build
 
