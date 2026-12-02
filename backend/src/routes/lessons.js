@@ -3,7 +3,7 @@ import pool from "../db/pool.js";
 import requireUser from "../middleware/requireUser.js";
 import { toId, canManageModule, isEnrolled, canViewModule } from "../auth/modulePermissions.js";
 import { randomUUID } from "node:crypto";
-import { storage, MAX_FILE_BYTES } from "../storage/s3.js";
+import { storage, MAX_PDF_BYTES, MAX_VIDEO_BYTES, PART_BYTES } from "../storage/s3.js";
 import { inTransaction } from "../db/transaction.js";
 import sanitizeHtml from "sanitize-html";
 
@@ -29,6 +29,11 @@ function cleanLessonHtml(html){
     allowedTags: LESSON_TAGS,
     allowedAttributes: {},
   });
+}
+
+// helpter that determines how many parts a video of this size uploads in
+function partCount(sizeBytes){
+  return Math.ceil(Number(sizeBytes) / PART_BYTES);
 }
 
 // checks a lesson sent by the editor. returns { lesson } or { error }
@@ -84,9 +89,11 @@ function validateUpload(body){
         return { error: "Invalid file type. PDF, MP4, and WebM files only." };
     }
 
+    // pdfs up to 100 MB, videos up to 500 MB (matches lessonfiles_size_limit)
+    const maxBytes = contentType === "application/pdf" ? MAX_PDF_BYTES : MAX_VIDEO_BYTES;
     const sizeBytes = Number(body?.sizeBytes);
-    if (!Number.isInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > MAX_FILE_BYTES){
-        return { error: "File must be between 1 byte and 100 MB." };
+    if (!Number.isInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > maxBytes){
+        return { error: "PDFs can be up to 100 MB and videos up to 500 MB." };
     }
 
     return { file: { fileName, contentType, sizeBytes } };
@@ -95,7 +102,7 @@ function validateUpload(body){
 // loads one lessonFiles row by id, or null if there isn't one
 async function findFile(fileId) {
   const result = await pool.query(
-    `SELECT fileID, moduleID, s3Key, fileName, contentType, sizeBytes, uploaded
+    `SELECT fileID, uploadID, moduleID, s3Key, fileName, contentType, sizeBytes, uploaded
      FROM lessonFiles
      WHERE fileID = $1`,
     [fileId],
@@ -175,16 +182,24 @@ router.post("/modules/:moduleId/files/upload", async (req, res) => {
 
   const key = `materials/${moduleId}/${randomUUID()}`;
 
-  const form = await storage.uploadForm(key, file.contentType);
+  // pdfs: one POST form, size enforced by S3. videos: multipart, one PUT link per part
+  const isVideo = file.contentType !== "application/pdf";
+  const uploadId = isVideo ? await storage.startMultipart(key, file.contentType) : null;
 
   const inserted = await pool.query(
-      `INSERT INTO lessonFiles (moduleID, s3Key, fileName, contentType, sizeBytes, uploadedBy)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO lessonFiles (moduleID, s3Key, fileName, contentType, sizeBytes, uploadedBy, uploadID)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING fileID`,
-      [moduleId, key, file.fileName, file.contentType, file.sizeBytes, req.user.id],
+      [moduleId, key, file.fileName, file.contentType, file.sizeBytes, req.user.id, uploadId],
     );
-  
-  res.status(201).json({ fileId: inserted.rows[0].fileid, url: form.url, fields: form.fields }); 
+  const fileId = inserted.rows[0].fileid;
+
+  if (isVideo) {
+    const partUrls = await storage.partUrls(key, uploadId, partCount(file.sizeBytes));
+    return res.status(201).json({ fileId, partSize: PART_BYTES, partUrls });
+  }
+  const form = await storage.uploadForm(key, file.contentType);
+  res.status(201).json({ fileId, url: form.url, fields: form.fields });
 });
 
 // browser finished uploading to s3, confirm its there then mark as uploaded
@@ -199,6 +214,24 @@ router.post("/files/:fileId/complete", async (req, res) => {
 
   if (file.uploaded) return res.json(describeFile(file));
 
+  // videos: the browser sends each part's number and ETag, and S3 joins the parts into one file
+  if (file.uploadid) {
+    const parts = req.body?.parts;
+    const expected = partCount(file.sizebytes);
+    const valid = Array.isArray(parts) && parts.length === expected &&
+      parts.every((part, index) => part?.partNumber === index + 1 &&
+        typeof part.etag === "string" && part.etag.length > 0 && part.etag.length <= 200);
+    if (!valid) return res.status(400).json({ error: "The video's upload parts are missing. Try uploading again." });
+
+    try {
+      await storage.completeMultipart(file.s3key, file.uploadid, parts);
+    } catch (err) {
+      // a retry after a finished upload also fails here (S3 no longer knows the upload),
+      // so don't stop: the check below decides whether the file is really there
+      console.error(`Could not complete the upload for ${file.s3key}:`, err);
+    }
+  }
+
   const info = await storage.fileInfo(file.s3key);
   if (!info) return res.status(409).json({ error: "The upload didn't finish. Try uploading the file again." });
 
@@ -209,7 +242,7 @@ router.post("/files/:fileId/complete", async (req, res) => {
 
   await pool.query(
     `UPDATE lessonFiles
-    SET uploaded = TRUE
+    SET uploaded = TRUE, uploadID = NULL
     WHERE fileID = $1`,
     [fileId]
   );

@@ -1,7 +1,7 @@
 # Course navigation, quiz attempts, and learning materials
 
-This change extends the existing frontend. It does not implement backend routes,
-database migrations, production authentication, or S3/MinIO provisioning.
+This change extends the existing frontend with implemented backend routes,
+database migrations, production authentication, or S3 provisioning.
 
 ## Implemented frontend behavior
 
@@ -22,9 +22,10 @@ database migrations, production authentication, or S3/MinIO provisioning.
 - Demo PDF/MP4/WebM files and metadata use IndexedDB. They survive refresh and
   sign-out on the same browser and are not shared or official course records.
   Demo quizzes also persist across sign-out so teacher/student flows can be tested.
-- Material forms validate type, nonzero size and the 100 MB limit. Video transcripts
-  are required. Live uploads include progress, errors, and retry without reselecting
-  the file. Existing materials can be edited or have their file replaced.
+- Material forms validate type, nonzero size and the 100 MB limit. Lessons have text, PDF
+  and video sections, each video with its own transcript. Live uploads include progress,
+  errors, and retry without reselecting the file. Existing materials can be edited or
+  have their file replaced.
 
 ## Backend handoff: authentication
 
@@ -54,9 +55,12 @@ The frontend adapter is disabled by default. Do not enable
 
 | Method | URL | Response |
 | --- | --- | --- |
-| GET | `/api/modules/:moduleId/materials` | `{ materials: Material[] }` |
-| POST | `/api/modules/:moduleId/materials` | `{ material: Material }` |
-| PATCH | `/api/materials/:id` | `{ material: Material }` |
+| POST | `/api/modules/:moduleId/files/upload` | `{ fileId, url, fields }`: a one-time S3 upload form |
+| POST | `/api/files/:fileId/complete` | file info, after the API checks the file is really in S3 |
+| GET | `/api/modules/:moduleId/lessons` | `{ lessons }`: file sections include a 15-minute signed `url` |
+| POST | `/api/modules/:moduleId/lessons` | `{ lesson }` |
+| PUT | `/api/lessons/:lessonId` | `{ lesson }` |
+| DELETE | `/api/lessons/:lessonId` | 204, no body |
 
 POST/PATCH accept multipart form data: `metadata` is JSON containing `title`,
 `description`, `transcript`, and `published`; `file` contains the binary upload.
@@ -68,14 +72,16 @@ automatic retries: a timeout can occur after a successful server save.
 
 ```json
 {
-  "id": "stable-id",
-  "moduleId": 2,
-  "type": "Learning material",
+  "lessonId": 42,
   "title": "Tree identification guide",
-  "description": "Read before the field walk.",
   "published": true,
-  "transcript": "",
-  "resource": { "name": "guide.pdf", "kind": "pdf", "url": "/api/files/stable-id" }
+  "order": 3,
+  "content": [
+    { "type": "text", "html": "<p>Read before the field walk.</p>" },
+    { "type": "pdf", "fileId": 7, "fileName": "guide.pdf", "contentType": "application/pdf", "url": "<signed link>" },
+    { "type": "video", "fileId": 8, "fileName": "walk.mp4", "contentType": "video/mp4", "transcript": "…", "url": "<signed link>" }
+  ],
+  "updatedAt": "2026-12-01T18:00:00.000Z"
 }
 ```
 
@@ -95,7 +101,6 @@ Manual browser checks performed: student same-tab quiz, answer restoration on
 refresh, Back/Forward, keyboard submission, one attempt per quiz, and PDF demo
 save/open after refresh.
 
-Still requires backend integration testing: secure session restore/expiry, actual
-shared uploads and interrupted network retries, access to protected files, and production deployment configuration.
+Still requires backend integration testing: secure session restore/expiry, interrupted network retries, and production deployment configuration.
 Video transcript validation and file constraints have frontend checks; test real
 video playback, captions, mobile devices, and storage-quota failures before release.

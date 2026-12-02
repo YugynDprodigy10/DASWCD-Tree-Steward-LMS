@@ -3,22 +3,62 @@ import { lessonSummary, sanitizeLessonHtml, storedLessonContent } from "./conten
 
 export const materialsApiEnabled =
   import.meta.env?.VITE_MATERIALS_API_ENABLED === "true";
-export const MAX_FILE_BYTES = 100 * 1024 * 1024;
+export const MAX_PDF_BYTES = 100 * 1024 * 1024;
+export const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
 const allowedTypes = ["application/pdf", "video/mp4", "video/webm"];
 
 export function fileError(file) {
+  const maxBytes = file?.type === "application/pdf" ? MAX_PDF_BYTES : MAX_VIDEO_BYTES;
   return !file ||
     !allowedTypes.includes(file.type) ||
     file.size <= 0 ||
-    file.size > MAX_FILE_BYTES
-    ? "Choose a nonempty PDF, MP4, or WebM file up to 100 MB."
+    file.size > maxBytes
+    ? "Choose a nonempty PDF (up to 100 MB) or MP4/WebM video (up to 500 MB)."
     : "";
 }
 
 export function pdfError(file) {
-  if (!file || file.type !== "application/pdf" || file.size <= 0 || file.size > MAX_FILE_BYTES)
+  if (!file || file.type !== "application/pdf" || file.size <= 0 || file.size > MAX_PDF_BYTES)
     return "Choose a nonempty PDF file up to 100 MB.";
   return "";
+}
+
+// sends one part of a video to S3 and returns the ETag S3 gives back for it
+function putPart(url, blob, onPartProgress){
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("PUT", url);
+    request.upload.onprogress = (event) => onPartProgress(event.loaded);
+    request.onerror = () => reject(new Error("Upload failed. Check your connection and try again."));
+    request.onload = () => {
+      // the bucket's CORS rule must expose ETag, or the browser hides this header
+      const etag = request.getResponseHeader("ETag");
+      if (request.status >= 200 && request.status < 300 && etag) resolve(etag);
+      else reject(new Error("The video could not be uploaded. Please try again."));
+    };
+    request.send(blob);
+  });
+}
+
+// uploads a video in parts, retrying each part a few times, and returns [{ partNumber, etag }]
+async function uploadParts(file, form, onProgress){
+  const parts = [];
+  let sent = 0; // bytes from parts that already finished
+  for (const [index, url] of form.partUrls.entries()){
+    const blob = file.slice(index * form.partSize, (index + 1) * form.partSize);
+    for (let attempt = 1; ; attempt++){
+      try {
+        const etag = await putPart(url, blob, (loaded) =>
+          onProgress(Math.round(((sent + loaded) / file.size) * 100)));
+        parts.push({ partNumber: index + 1, etag });
+        break;
+      } catch (err) {
+        if (attempt === 3) throw err;
+      }
+    }
+    sent += blob.size;
+  }
+  return parts;
 }
 
 // uploads one file for a module and returns its fileId
@@ -28,6 +68,12 @@ async function uploadFile(user, moduleId, file, onProgress){
     contentType: file.type,
     sizeBytes: file.size,
   });
+
+  if (form.partUrls){
+    const parts = await uploadParts(file, form, onProgress);
+    await apiRequest(user, `/files/${form.fileId}/complete`, "POST", { parts });
+    return form.fileId;
+  }
 
   await new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();

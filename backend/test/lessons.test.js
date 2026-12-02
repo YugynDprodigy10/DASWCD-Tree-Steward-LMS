@@ -4,8 +4,9 @@
 import { test, before, after, mock } from "node:test";
 import assert from "node:assert/strict";
 import { createAuthTestContext } from "../test-support/authTestContext.js";
-import { storage, MAX_FILE_BYTES } from "../src/storage/s3.js";
+import { storage, MAX_PDF_BYTES, MAX_VIDEO_BYTES, PART_BYTES } from "../src/storage/s3.js";
 import { deleteAbandonedFiles } from "../src/storage/cleanupFiles.js";
+import { randomUUID } from "node:crypto";
 
 const context = createAuthTestContext("lessontest");
 const { api, pool, users } = context;
@@ -15,6 +16,11 @@ let otherModuleId; // a second module, taught by otherTeacher, for cross-module 
 // The fake bucket. A test "uploads" a file by putting its key here, the way the browser
 // would POST it to S3. deletedKeys records every key the routes asked S3 to delete.
 const bucket = new Map(); // key -> { size, contentType }
+
+// unfinished video uploads: uploadId -> { key, contentType, size }. size stays 0 until a test
+// pretends the browser sent the parts; completing joins them into an object in the fake bucket
+const multipart = new Map();
+
 const deletedKeys = [];
 
 before(async () => {
@@ -35,6 +41,20 @@ before(async () => {
     deletedKeys.push(key);
     bucket.delete(key);
   });
+    mock.method(storage, "startMultipart", async (key, contentType) => {
+    const uploadId = `upload-${randomUUID()}`;
+    multipart.set(uploadId, { key, contentType, size: 0 });
+    return uploadId;
+  });
+  mock.method(storage, "partUrls", async (key, uploadId, count) =>
+    Array.from({ length: count }, (_, index) => `https://s3.test/${key}?part=${index + 1}`));
+  mock.method(storage, "completeMultipart", async (key, uploadId) => {
+    const upload = multipart.get(uploadId);
+    // like S3: an unknown upload (already finished, or never started) or missing parts is an error
+    if (!upload || !upload.size) throw new Error("NoSuchUpload");
+    bucket.set(key, { size: upload.size, contentType: upload.contentType });
+    multipart.delete(uploadId);
+  });
 });
 
 after(async () => {
@@ -52,6 +72,20 @@ after(async () => {
 });
 
 const pdf = (overrides = {}) => ({ fileName: "notes.pdf", contentType: "application/pdf", sizeBytes: 1234, ...overrides });
+const video = (overrides = {}) => ({ fileName: "planting.mp4", contentType: "video/mp4", sizeBytes: 25 * 1024 * 1024, ...overrides });
+
+// the browser's video flow: get part links, "send" every part, then complete with the ETags
+async function uploadVideo(as = "teacher", file = video(), module = moduleId) {
+  const started = await api(`/modules/${module}/files/upload`, { as, method: "POST", body: file });
+  assert.equal(started.status, 201, JSON.stringify(started.body));
+  const { fileId, partUrls } = started.body;
+  const row = await fileRow(fileId);
+  multipart.get(row.uploadid).size = file.sizeBytes;
+  const parts = partUrls.map((_, index) => ({ partNumber: index + 1, etag: `"etag-${index + 1}"` }));
+  const done = await api(`/files/${fileId}/complete`, { as, method: "POST", body: { parts } });
+  assert.equal(done.status, 200, JSON.stringify(done.body));
+  return { fileId, key: row.s3key };
+}
 
 // asks for an upload form (6b) without uploading anything yet
 async function requestForm(as, file = pdf(), module = moduleId) {
@@ -62,6 +96,7 @@ async function requestForm(as, file = pdf(), module = moduleId) {
 
 // the whole browser flow: get a form, "upload" to the fake bucket, then complete (6c)
 async function uploadFile(as = "teacher", file = pdf(), module = moduleId) {
+  if (file.contentType.startsWith("video/")) return uploadVideo(as, file, module);
   const { fileId, key } = await requestForm(as, file, module);
   bucket.set(key, { size: file.sizeBytes, contentType: file.contentType });
   const done = await api(`/files/${fileId}/complete`, { as, method: "POST" });
@@ -74,7 +109,7 @@ async function createLesson(body, as = "teacher") {
 }
 
 async function fileRow(fileId) {
-  const result = await pool.query("SELECT lessonID, uploaded FROM lessonFiles WHERE fileID = $1", [fileId]);
+  const result = await pool.query("SELECT lessonID, uploaded, s3Key, uploadID FROM lessonFiles WHERE fileID = $1", [fileId]);
   return result.rows[0] ?? null;
 }
 
@@ -92,10 +127,12 @@ test("only the module's instructors can get an upload form, and requests are che
 
   for (const bad of [
     pdf({ contentType: "image/png" }),
-    pdf({ sizeBytes: MAX_FILE_BYTES + 1 }),
+    pdf({ sizeBytes: MAX_PDF_BYTES + 1 }),
     pdf({ sizeBytes: 0 }),
     pdf({ sizeBytes: undefined }),
     pdf({ fileName: "   " }),
+    pdf({ sizeBytes: 200 * 1024 * 1024 }), // too big for a pdf, even though videos can be
+    video({ sizeBytes: MAX_VIDEO_BYTES + 1 }),
   ]) {
     assert.equal((await api(path, { as: "teacher", method: "POST", body: bad })).status, 400, JSON.stringify(bad));
   }
@@ -136,6 +173,48 @@ test("completing an upload checks S3, deletes mismatches, and is safe to repeat"
   const again = await api(`/files/${good.fileId}/complete`, { as: "teacher", method: "POST" });
   assert.equal(again.status, 200);
   assert.equal((await api("/files/999999999/complete", { as: "teacher", method: "POST" })).status, 404);
+});
+
+test("videos upload in parts: complete checks the parts, joins them, and is safe to retry", async () => {
+  const size = 25 * 1024 * 1024; // 3 parts: 10 + 10 + 5 MB
+  const started = await api(`/modules/${moduleId}/files/upload`, { as: "teacher", method: "POST", body: video({ sizeBytes: size }) });
+  assert.equal(started.status, 201);
+  assert.equal(started.body.partSize, PART_BYTES);
+  assert.equal(started.body.partUrls.length, 3);
+  assert.equal(started.body.url, undefined, "videos get part links, not a POST form");
+
+  const { fileId } = started.body;
+  const row = await fileRow(fileId);
+  assert.ok(row.uploadid, "the upload id is kept until the video is complete");
+  const complete = (parts) => api(`/files/${fileId}/complete`, { as: "teacher", method: "POST", body: { parts } });
+  const parts = [1, 2, 3].map((partNumber) => ({ partNumber, etag: `"etag-${partNumber}"` }));
+
+  assert.equal((await complete(undefined)).status, 400, "no parts");
+  assert.equal((await complete(parts.slice(0, 2))).status, 400, "a part is missing");
+  assert.equal((await complete([parts[1], parts[0], parts[2]])).status, 400, "parts out of order");
+  assert.equal((await complete(parts)).status, 409, "the browser never sent the parts");
+
+  multipart.get(row.uploadid).size = size;
+  const done = await complete(parts);
+  assert.equal(done.status, 200);
+  const finished = await fileRow(fileId);
+  assert.equal(finished.uploaded, true);
+  assert.equal(finished.uploadid, null);
+
+  // the first complete worked but its response was lost: S3 no longer knows the upload,
+  // yet the file is there, so a retry still succeeds
+  const retry = await uploadVideoStartedOnly();
+  await storage.completeMultipart(retry.key, retry.uploadid); // S3 finishes it...
+  const again = await api(`/files/${retry.fileId}/complete`, { as: "teacher", method: "POST", body: { parts: [{ partNumber: 1, etag: '"etag-1"' }] } });
+  assert.equal(again.status, 200, "...and the retried complete still succeeds");
+
+  async function uploadVideoStartedOnly() {
+    const small = video({ sizeBytes: 1000 });
+    const res = await api(`/modules/${moduleId}/files/upload`, { as: "teacher", method: "POST", body: small });
+    const r = await fileRow(res.body.fileId);
+    multipart.get(r.uploadid).size = small.sizeBytes;
+    return { fileId: res.body.fileId, key: r.s3key, uploadid: r.uploadid };
+  }
 });
 
 test("lessons are validated before anything is saved", async () => {
