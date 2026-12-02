@@ -46,6 +46,13 @@ function requiredEnv(name) {
     return value;
 }
 
+// true when every S3 setting is present, so routes can answer with a clear
+// "not set up" message instead of a generic server error
+export function storageConfigured() {
+  return ["S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"]
+    .every((name) => Boolean(process.env[name]?.trim()));
+}
+
 export const storage = {
   async putFile(key, body, contentType) {
     await getClient().send(new PutObjectCommand({

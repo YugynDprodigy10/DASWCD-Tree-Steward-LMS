@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { listMaterials, saveMaterial } from "./service.js";
+import { deleteMaterial, listMaterials, saveMaterial } from "./service.js";
 
 export function useMaterials(user, moduleId, enabled) {
   const [state, setState] = useState({ items: [], error: "", moduleId: null });
@@ -39,9 +39,14 @@ export function useMaterials(user, moduleId, enabled) {
     setRevision((value) => value + 1);
     return material;
   }
+  async function remove(id) {
+    await deleteMaterial(user, id);
+    setRevision((value) => value + 1);
+  }
   return {
     items: enabled && state.moduleId === moduleId && state.owner === owner ? state.items : [],
     error: state.error,
     save,
+    remove,
   };
 }

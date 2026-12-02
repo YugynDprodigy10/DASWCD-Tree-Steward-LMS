@@ -93,7 +93,7 @@ function AddBar({ label, onAddText, onAddPdf, onAddVideo = () => {} }) {
 // A full-page editor for learning materials. A lesson is an ordered list of
 // text sections and PDFs; instructors add, reorder, and remove items, then
 // save it as a draft or publish it to students.
-export default function LessonEditor({ block, user, onSave, onClose }) {
+export default function LessonEditor({ block, user, onSave, onClose, onDelete }) {
   const isNew = !block?.id;
   const [title, setTitle] = useState(block?.title || "");
   const [content, setContent] = useState(() => {
@@ -106,6 +106,7 @@ export default function LessonEditor({ block, user, onSave, onClose }) {
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(null);
   const [preview, setPreview] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const fileInput = useRef(null);
   const videoInput = useRef(null);
   const insertAfter = useRef(null);
@@ -189,6 +190,18 @@ export default function LessonEditor({ block, user, onSave, onClose }) {
       ...current.slice(removed.index),
     ]);
     setRemoved(null);
+  }
+
+  async function removeLesson() {
+    if (busy) return;
+    setError("");
+    setBusy(true);
+    try {
+      await onDelete(block);
+    } catch (failure) {
+      setError(failure.message);
+      setBusy(false);
+    }
   }
 
   async function save(published) {
@@ -327,13 +340,14 @@ export default function LessonEditor({ block, user, onSave, onClose }) {
                 />
               ) : (
                 <>
-                  <LessonContent content={[item]} />
+                  {/* the transcript is edited in the box below, so the preview leaves it out */}
+                  <LessonContent content={[item.type === "video" ? { ...item, transcript: "" } : item]} />
                   {item.type === "video" && (
                     <label>
                       Video transcript (optional)
                       <textarea
                         rows={4}
-                        maxLength={100000}
+                        maxLength={20000}
                         value={item.transcript || ""}
                         onChange={(event) => setContent((current) => current.map((entry) => entry.id === item.id ? { ...entry, transcript: event.target.value } : entry))}
                       />
@@ -379,7 +393,21 @@ export default function LessonEditor({ block, user, onSave, onClose }) {
             {error}
           </p>
         )}
+        {confirmingDelete && (
+          <div role="alert" className="notice">
+            <p>Delete “{block.title}”? Students will no longer see it, its PDFs and videos are deleted too, and this can't be undone.</p>
+            <div className="dialog-actions">
+              <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmingDelete(false)}>Keep it</button>
+              <button type="button" className="primary" disabled={busy} onClick={removeLesson}>{busy ? "Deleting…" : "Delete lesson"}</button>
+            </div>
+          </div>
+        )}
         <div className="lesson-save-buttons">
+          {!isNew && onDelete && !confirmingDelete && (
+            <button type="button" className="secondary" disabled={busy || unavailable} onClick={() => setConfirmingDelete(true)}>
+              Delete lesson
+            </button>
+          )}
           <button type="button" className="secondary" disabled={busy} onClick={() => setPreview(true)}>
             Preview
           </button>

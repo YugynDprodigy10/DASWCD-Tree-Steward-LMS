@@ -8,7 +8,7 @@ This repository can now be built as one Netlify project: Vite serves the fronten
 - Netlify Database migrations from `netlify/database/migrations/`.
 - Git-based deploy previews for pull requests and production deploys from `main`, after the project is connected to GitHub.
 
-Learning-material PDFs and videos are **not** shared or permanently saved by this deployment yet. The current browser-only demo storage is not a shared file service, and the authenticated materials API is disabled because the backend upload endpoints do not exist. Keep `VITE_MATERIALS_API_ENABLED=false`. When file uploads are implemented, store file bytes in S3 (or another object store) and keep file metadata in Postgres. That is more suitable for video and larger uploads than sending the files through a serverless API request.
+Lesson PDFs and videos are stored in a private S3 bucket. Browsers upload straight to S3 with short-lived signed links, and Postgres keeps the lesson content and file records, so large videos never pass through the Netlify Function. Set up the bucket, CORS, IAM user and lifecycle rule with [docs/s3-setup.md](s3-setup.md), then add the `S3_*` variables below and set `VITE_MATERIALS_API_ENABLED=true`.
 
 ## Before connecting production
 
@@ -47,7 +47,7 @@ Open **Project configuration → Environment variables** and add these values fo
 | `VITE_AUTH0_CLIENT_ID` | The Auth0 single-page application client ID |
 | `VITE_AUTH0_AUDIENCE` | The API audience configured for the LMS |
 | `VITE_ENABLE_TEST_LOGIN` | `false` |
-| `VITE_MATERIALS_API_ENABLED` | `false` until shared upload endpoints and object storage are implemented |
+| `VITE_MATERIALS_API_ENABLED` | `true` (lessons, PDFs and videos through the lessons API) |
 | `AUTH0_DOMAIN` | Same Auth0 tenant domain |
 | `AUTH0_AUDIENCE` | Same LMS API audience |
 | `AUTH0_SPA_CLIENT_ID` | Same single-page application client ID |
@@ -55,6 +55,12 @@ Open **Project configuration → Environment variables** and add these values fo
 | `AUTH0_MGMT_CLIENT_ID` | Auth0 machine-to-machine application's client ID |
 | `AUTH0_MGMT_CLIENT_SECRET` | A newly rotated Auth0 Management API secret |
 | `ENABLE_TEST_LOGIN` | `false` |
+| `S3_REGION` | The lesson bucket's region, for example `us-east-2` |
+| `S3_BUCKET` | The lesson bucket's name |
+| `S3_ACCESS_KEY_ID` | The upload IAM user's access key ID (mark as secret) |
+| `S3_SECRET_ACCESS_KEY` | The upload IAM user's secret access key (mark as secret) |
+
+`VITE_*` values are built into the public site, so never put S3 keys in one. After changing `VITE_MATERIALS_API_ENABLED`, trigger a new deploy so the site is rebuilt with it.
 
 In Auth0, add the Netlify production URL to the SPA application's **Allowed Callback URLs**, **Allowed Logout URLs**, and **Allowed Web Origins**. Also add the exact Deploy Preview URL when testing sign-in on a preview. Keep local development URLs only if you still need them. Never enable test login on the public production site.
 

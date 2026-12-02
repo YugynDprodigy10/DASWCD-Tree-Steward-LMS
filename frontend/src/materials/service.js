@@ -222,11 +222,16 @@ export async function saveMaterial(user, moduleId, values, file, onProgress) {
       return { id: item.id || crypto.randomUUID(), type: "pdf", name: item.file?.name || item.name, blob: pdf };
     }
     if (item.type === "text") return item;
-    if (item.type === "video" && item.resource?.blob) return { ...item, resource: { name: item.resource.name, kind: "video", blob: item.resource.blob } };
+    if (item.type === "video") {
+      // a newly chosen video is kept as its file; a saved one keeps its stored copy
+      const video = item.file || item.resource?.blob;
+      if (!video) throw new Error(`Choose the video again: ${item.name || "lesson video"}.`);
+      return { ...item, file: undefined, resource: { name: item.file?.name || item.resource?.name || item.name, kind: "video", blob: video } };
+    }
     return item;
   });
-  if (!content.some((item) => item.type === "pdf" || (item.type === "text" && item.html.replace(/<[^>]*>/g, "").trim())))
-    throw new Error("Add lesson text or a PDF before saving.");
+  if (!content.some((item) => item.type === "pdf" || item.type === "video" || (item.type === "text" && item.html.replace(/<[^>]*>/g, "").trim())))
+    throw new Error("Add lesson text, a PDF, or a video before saving.");
   const material = {
     ...values,
     id: values.id || crypto.randomUUID(),
@@ -240,6 +245,17 @@ export async function saveMaterial(user, moduleId, values, file, onProgress) {
   };
   await withStore("readwrite", (store) => store.put(material));
   return material;
+}
+
+// deletes a lesson. signed in: the API also deletes its files from S3.
+// demo: removes it from this browser's storage
+export async function deleteMaterial(user, id) {
+  if (user) {
+    if (!materialsApiEnabled) throw new Error("Shared uploads are not connected yet.");
+    await apiRequest(user, `/lessons/${id}`, "DELETE");
+    return;
+  }
+  await withStore("readwrite", (store) => store.delete(id));
 }
 
 // saves a signed in instructor's lesson through the lessons api

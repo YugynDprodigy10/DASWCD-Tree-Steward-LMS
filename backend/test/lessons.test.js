@@ -23,7 +23,13 @@ const multipart = new Map();
 
 const deletedKeys = [];
 
+// the routes refuse uploads unless every S3 setting is present. the fakes below never
+// use them, so placeholder values are enough (and the real values are put back after)
+const S3_SETTINGS = ["S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"];
+const savedSettings = Object.fromEntries(S3_SETTINGS.map((name) => [name, process.env[name]]));
+
 before(async () => {
+  for (const name of S3_SETTINGS) process.env[name] = `test-${name.toLowerCase()}`;
   await context.setup();
   moduleId = context.moduleId;
 
@@ -59,6 +65,10 @@ before(async () => {
 
 after(async () => {
   mock.restoreAll();
+  for (const [name, value] of Object.entries(savedSettings)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
   await pool.query("DELETE FROM lessonFiles WHERE moduleID = $1", [otherModuleId]);
     // lessons point at modulePages, so: files → lessons → pages
   await pool.query(
@@ -429,4 +439,20 @@ test("students' time on a published lesson is tracked under content:<lessonId>",
   assert.equal(stored.rows[0].pagetitle, "Tracked lesson");
 
   assert.equal((await view(draft.lessonId)).status, 404, "drafts aren't visible to students, so they can't be tracked");
+});
+
+test("uploads answer 503 with a clear message when S3 isn't set up", async () => {
+  const bucketName = process.env.S3_BUCKET;
+  delete process.env.S3_BUCKET;
+  const startsBefore = storage.startMultipart.mock.callCount();
+  try {
+    for (const file of [pdf(), video()]) {
+      const response = await api(`/modules/${moduleId}/files/upload`, { as: "teacher", method: "POST", body: file });
+      assert.equal(response.status, 503);
+      assert.match(response.body.error, /aren't set up/);
+    }
+    assert.equal(storage.startMultipart.mock.callCount(), startsBefore, "no S3 upload was started");
+  } finally {
+    process.env.S3_BUCKET = bucketName;
+  }
 });

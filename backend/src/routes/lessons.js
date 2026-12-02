@@ -3,7 +3,7 @@ import pool from "../db/pool.js";
 import requireUser from "../middleware/requireUser.js";
 import { toId, canManageModule, isEnrolled, canViewModule } from "../auth/modulePermissions.js";
 import { randomUUID } from "node:crypto";
-import { storage, MAX_PDF_BYTES, MAX_VIDEO_BYTES, PART_BYTES } from "../storage/s3.js";
+import { storage, storageConfigured, MAX_PDF_BYTES, MAX_VIDEO_BYTES, PART_BYTES } from "../storage/s3.js";
 import { inTransaction } from "../db/transaction.js";
 import sanitizeHtml from "sanitize-html";
 
@@ -180,6 +180,11 @@ router.post("/modules/:moduleId/files/upload", async (req, res) => {
     return res.status(404).json({ error: "Module not found." });
   }
 
+  if (!storageConfigured()) {
+    console.error("Lesson upload refused: the S3_* settings are missing (see docs/s3-setup.md).");
+    return res.status(503).json({ error: "File uploads aren't set up on this server yet. Ask an administrator to connect file storage." });
+  }
+
   const key = `materials/${moduleId}/${randomUUID()}`;
 
   // pdfs: one POST form, size enforced by S3. videos: multipart, one PUT link per part
@@ -250,7 +255,7 @@ router.post("/files/:fileId/complete", async (req, res) => {
 });
 
 // lists a module's lessons. managers see drafts too, others see published only 
-// file blocks get the file's name, type and a fresh 15 min signed link
+// file blocks get the file's name, type and a fresh signed link (4 hours, see s3.js)
 router.get("/modules/:moduleId/lessons", async (req, res) => {
   const moduleId = toId(req.params.moduleId);
   if (!moduleId) return res.status(404).json({ error: "Module not found." });
