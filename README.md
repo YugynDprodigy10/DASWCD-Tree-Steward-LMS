@@ -113,6 +113,8 @@ Students can open a module's quizzes and announcements only when they are enroll
 
 Signed-in instructors can create, edit, and delete announcements in the modules they are assigned to.
 
+Administrators can also teach: **Open course as instructor** in the admin workspace switches to the course view with instructor tools on every module (quizzes, announcements, gradebook, grade adjustments, students, and analytics). **Back to admin** returns to the admin workspace. The API already allows administrators every instructor action, so this only changes which screens they see.
+
 The database migration `004_remove_password_temp.sql` removes the unused legacy `users.passwordTemp` column and its stored values. Existing developer databases apply it the next time `npm run migrate` is run from `backend`; new databases no longer create the column.
 
 For a new checkout:

@@ -221,7 +221,7 @@ function PersonForm({ person, mode, onSave, onClose, emailTaken, modules, liveIn
   );
 }
 
-export default function AdminWorkspace({ brand, user, onExit }) {
+export default function AdminWorkspace({ brand, user, onExit, onOpenCourse }) {
   const [page, setPage] = useState("Overview");
   const [modules, setModules] = useState(() =>
     user?.getAccessTokenSilently
@@ -446,10 +446,13 @@ export default function AdminWorkspace({ brand, user, onExit }) {
           ))}
         </nav>
         <div className="sidebar-bottom">
-
-
+          {onOpenCourse && (
+            <button className="text-button" onClick={onOpenCourse}>
+              Open course as instructor →
+            </button>
+          )}
           <button className="text-button" onClick={onExit}>
-            Back to sign in →
+            {user ? "Sign out →" : "Back to sign in →"}
           </button>
         </div>
       </aside>
@@ -460,6 +463,11 @@ export default function AdminWorkspace({ brand, user, onExit }) {
           </span>
           <div className="topbar-actions">
             <span className="demo-badge">{user ? "Admin workspace" : "Admin demo"}</span>
+            {onOpenCourse && (
+              <button className="secondary" onClick={onOpenCourse}>
+                Open course as instructor
+              </button>
+            )}
             <button className="text-button mobile-signout" onClick={onExit}>
               Sign out
             </button>
