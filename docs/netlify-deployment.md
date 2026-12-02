@@ -8,7 +8,7 @@ This repository can now be built as one Netlify project: Vite serves the fronten
 - Netlify Database migrations from `netlify/database/migrations/`.
 - Git-based deploy previews for pull requests and production deploys from `main`, after the project is connected to GitHub.
 
-Learning-material PDFs and videos are **not** shared or permanently saved by this deployment yet. The current browser-only demo storage is not a shared file service, and the authenticated materials API is disabled because the backend upload endpoints do not exist. Keep `VITE_MATERIALS_API_ENABLED=false`. When file uploads are implemented, store file bytes in S3 (or another object store) and keep file metadata in Postgres. That is more suitable for video and larger uploads than sending the files through a serverless API request.
+Learning-material PDFs and videos use private S3 object storage. The browser uploads files directly to S3 through short-lived, API-authorized URLs; Postgres stores lesson content and object keys. Follow [the S3 materials setup guide](s3-material-storage.md) before enabling shared uploads in a new environment.
 
 ## Before connecting production
 
@@ -47,7 +47,10 @@ Open **Project configuration → Environment variables** and add these values fo
 | `VITE_AUTH0_CLIENT_ID` | The Auth0 single-page application client ID |
 | `VITE_AUTH0_AUDIENCE` | The API audience configured for the LMS |
 | `VITE_ENABLE_TEST_LOGIN` | `false` |
-| `VITE_MATERIALS_API_ENABLED` | `false` until shared upload endpoints and object storage are implemented |
+| `VITE_MATERIALS_API_ENABLED` | `true` by default; set `false` to disable shared materials |
+| `AWS_REGION` | AWS region where the private media bucket is created |
+| `S3_MATERIALS_BUCKET` | Name of the private S3 bucket for course media |
+| `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` | IAM credentials scoped to the media bucket; enter only as Netlify secret variables |
 | `AUTH0_DOMAIN` | Same Auth0 tenant domain |
 | `AUTH0_AUDIENCE` | Same LMS API audience |
 | `AUTH0_SPA_CLIENT_ID` | Same single-page application client ID |
@@ -60,9 +63,9 @@ In Auth0, add the Netlify production URL to the SPA application's **Allowed Call
 
 After changing environment variables, trigger a new deploy; build-time `VITE_` variables are included in the frontend bundle when it is built.
 
-## Where uploads will live
+## How shared uploads work
 
-Postgres stores small structured records (users, module data, quiz results, and file metadata), not the PDF/video bytes. The recommended next step is an S3 bucket with private objects and short-lived signed upload/download URLs. The browser can upload directly to S3, while the API checks the user's role and saves the metadata in Postgres. This avoids sending large video files through a Netlify Function. Until those endpoints, bucket permissions, and Auth0 checks are implemented, uploads are prototype-only and are not available to all signed-in users.
+Postgres stores small structured records (users, module data, quiz results, and lesson metadata), not the PDF/video bytes. The API authorizes instructors, signs direct-to-S3 uploads and protected downloads, and confirms object metadata before saving a lesson. Large file bytes do not pass through a Netlify Function. S3 credentials and bucket CORS must still be configured for each deployment environment; see the S3 setup guide.
 
 ## Beginner-friendly deployment model
 

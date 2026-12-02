@@ -1,17 +1,17 @@
-import { apiRequest, requestHeaders, responseError } from "../api/client.js";
+import { apiRequest } from "../api/client.js";
 import { storedLessonContent } from "./content.js";
 
 export const materialsApiEnabled =
-  import.meta.env?.VITE_MATERIALS_API_ENABLED === "true";
+  import.meta.env?.VITE_MATERIALS_API_ENABLED !== "false";
 export const MAX_FILE_BYTES = 100 * 1024 * 1024;
 const allowedTypes = ["application/pdf", "video/mp4", "video/webm"];
 
 export function fileError(file) {
-  return !file ||
-    !allowedTypes.includes(file.type) ||
-    file.size <= 0 ||
-    file.size > MAX_FILE_BYTES
-    ? "Choose a nonempty PDF, MP4, or WebM file up to 100 MB."
+  if (!file || !allowedTypes.includes(file.type) || file.size <= 0)
+    return "Choose a nonempty PDF, MP4, or WebM file.";
+  const limit = file.type === "application/pdf" ? MAX_FILE_BYTES : 500 * MAX_FILE_BYTES;
+  return file.size > limit
+    ? `Choose a file smaller than ${file.type === "application/pdf" ? "100 MB" : "500 MB"}.`
     : "";
 }
 
@@ -74,8 +74,8 @@ export async function saveMaterial(user, moduleId, values, file, onProgress) {
   if (file && fileError(file)) throw new Error(fileError(file));
   if (user) {
     if (!materialsApiEnabled)
-      throw new Error("Shared uploads are not connected yet.");
-    return uploadMaterial(user, moduleId, values, file, onProgress);
+      throw new Error("Shared material uploads are disabled for this deployment.");
+    return uploadMaterial(user, moduleId, values, onProgress);
   }
   const previous = values.id
     ? await withStore("readonly", (store) => store.get(values.id))
@@ -90,11 +90,18 @@ export async function saveMaterial(user, moduleId, values, file, onProgress) {
       return { id: item.id || crypto.randomUUID(), type: "pdf", name: item.file?.name || item.name, blob: pdf };
     }
     if (item.type === "text") return item;
-    if (item.type === "video" && item.resource?.blob) return { ...item, resource: { name: item.resource.name, kind: "video", blob: item.resource.blob } };
+    if (item.type === "video" && (item.file || item.resource?.blob)) return {
+      id: item.id || crypto.randomUUID(),
+      type: "video",
+      name: item.file?.name || item.name || item.resource?.name,
+      transcript: item.transcript || "",
+      resource: { name: item.file?.name || item.name || item.resource?.name, kind: "video", blob: item.file || item.resource.blob },
+    };
     return item;
   });
-  if (!content.some((item) => item.type === "pdf" || (item.type === "text" && item.html.replace(/<[^>]*>/g, "").trim())))
-    throw new Error("Add lesson text or a PDF before saving.");
+  if (!content.some((item) => item.type === "pdf" || item.type === "video" || (item.type === "text" && item.html.replace(/<[^>]*>/g, "").trim())))
+    throw new Error("Add lesson text, a PDF, or a video before saving.");
+  const primaryAsset = content.find((item) => item.type !== "text");
   const material = {
     ...values,
     id: values.id || crypto.randomUUID(),
@@ -102,65 +109,84 @@ export async function saveMaterial(user, moduleId, values, file, onProgress) {
     type: "Learning material",
     content,
     blob: blob || null,
-    resource: file || previous?.resource
-      ? { name: file?.name || previous.resource.name, kind: blob.type === "application/pdf" ? "pdf" : "video" }
+    resource: primaryAsset
+      ? {
+          name: primaryAsset.name,
+          kind: primaryAsset.type,
+          blob: primaryAsset.blob || primaryAsset.resource?.blob,
+        }
       : null,
   };
   await withStore("readwrite", (store) => store.put(material));
   return material;
 }
 
-// Proposed backend contract: one multipart request saves the file and metadata.
-// Keep disabled until the backend implements authorization and durable storage.
-async function uploadMaterial(user, moduleId, values, file, onProgress) {
-    const headers = await requestHeaders(user);
-    return new Promise((resolve, reject) => {
+// Files are uploaded directly to private S3 with a short-lived URL. The API
+// verifies each object and stores only the lesson metadata and S3 object key.
+async function uploadMaterial(user, moduleId, values, onProgress) {
+  const content = storedLessonContent(values.content || []);
+  const files = content.filter((item) => item.type !== "text" && (item.file || item.blob || item.resource?.blob));
+  for (let index = 0; index < files.length; index += 1) {
+    const item = files[index];
+    const uploadFile = item.file || item.blob || item.resource.blob;
+    const error = fileError(uploadFile);
+    if (error) throw new Error(error);
+    const contentType = item.type === "pdf" ? "application/pdf" : uploadFile.type;
+    const signed = await apiRequest(user, `/modules/${moduleId}/materials/upload-url`, "POST", {
+      fileName: uploadFile.name || item.name,
+      contentType,
+      size: uploadFile.size,
+    });
+    await putFile(signed, uploadFile, (percent) => {
+      onProgress?.(Math.round(((index + percent / 100) / files.length) * 99));
+    });
+    item.name = uploadFile.name || item.name;
+    item.contentType = contentType;
+    item.objectKey = signed.objectKey;
+    delete item.file;
+    delete item.blob;
+    delete item.resource;
+    onProgress?.(Math.round(((index + 1) / files.length) * 99));
+  }
+  const payload = {
+    title: values.title,
+    description: values.description,
+    content: content.map((item) => {
+      if (item.type === "text") return item;
+      const stored = { ...item };
+      delete stored.url;
+      delete stored.blob;
+      delete stored.file;
+      delete stored.resource;
+      return stored;
+    }),
+    published: values.published,
+  };
+  const path = values.id
+    ? `/materials/${encodeURIComponent(values.id)}`
+    : `/modules/${moduleId}/materials`;
+  const saved = await apiRequest(user, path, values.id ? "PATCH" : "POST", payload);
+  onProgress?.(100);
+  return saved.material;
+}
+
+function putFile(signed, file, onProgress) {
+  return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
-    const path = values.id
-      ? `/materials/${encodeURIComponent(values.id)}`
-      : `/modules/${moduleId}/materials`;
-    request.open(values.id ? "PATCH" : "POST", `/api${path}`);
-    for (const [name, value] of Object.entries(headers))
-      request.setRequestHeader(name, value);
-    request.timeout = 120000;
-    request.upload.onprogress = (event) =>
-      onProgress(
-        event.lengthComputable
-          ? Math.round((event.loaded / event.total) * 100)
-          : null,
-      );
-    request.onerror = () =>
-      reject(new Error("Upload failed. Check your connection and try again."));
-    request.ontimeout = () =>
-      reject(new Error("Upload timed out. Check the module before retrying."));
-    request.onload = () => {
-      let result;
-      try {
-        result = JSON.parse(request.responseText);
-      } catch {
-        /* Handled below. */
-      }
-      if (request.status < 200 || request.status >= 300 || !result?.material) {
-        reject(
-          responseError(
-            request.status,
-            result?.error ||
-              "Upload service unavailable. Your file has not been confirmed as saved.",
-          ),
-        );
-      } else resolve(result.material);
+    request.open("PUT", signed.uploadUrl);
+    request.setRequestHeader("Content-Type", signed.contentType);
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
     };
-    const body = new FormData();
-    body.append(
-      "metadata",
-      JSON.stringify({
-        title: values.title,
-        description: values.description,
-        transcript: values.transcript,
-        published: values.published,
-      }),
-    );
-    if (file) body.append("file", file);
-    request.send(body);
+    request.onerror = () => reject(new Error("Upload to S3 failed. Check the connection and try again."));
+    request.onload = () => {
+      if (request.status >= 200 && request.status < 300) resolve();
+      else reject(new Error("S3 rejected the upload. Check the bucket CORS settings and retry."));
+    };
+    request.send(file);
   });
+}
+
+export async function deleteMaterial(user, materialId) {
+  await apiRequest(user, `/materials/${encodeURIComponent(materialId)}`, "DELETE");
 }

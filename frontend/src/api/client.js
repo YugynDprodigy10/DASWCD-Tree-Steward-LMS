@@ -36,6 +36,7 @@ export async function apiRequest(user, path, method = "GET", body) {
       "Cannot reach the service. Check your connection and try again.",
     );
   }
+  if (response.status === 204) return {};
   const result = await response.json().catch(() => null);
   if (!response.ok || !result)
     throw responseError(response.status, result?.error);

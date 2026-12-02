@@ -15,6 +15,8 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1183.0",
+    "@aws-sdk/s3-request-presigner": "^3.1183.0",
     "@netlify/database": "^2.0.3",
     "dotenv": "^18.0.8",
     "express": "^5.2.1",

@@ -7,14 +7,16 @@ import gradebookRouter from "./routes/gradebook.js";
 import announcementRouter from "./routes/announcements.js";
 import moduleRouter from "./routes/modules.js";
 import activityRouter from "./routes/activity.js";
+import materialsRouter from "./routes/materials.js";
 
 // Builds the Express app without starting it, so tests can run it on any port.
 const app = express();
-app.use(express.json());
+app.use(express.json({ limit: "1mb" }));
 app.use("/api/auth", authRouter); //allows the frontend to be handled by auth.js in the backend.
 app.use("/api/admin", adminRouter);
 app.use("/api", quizRouter);
 app.use("/api", announcementRouter);
+app.use("/api", materialsRouter);
 app.use("/api/gradebook", gradebookRouter);
 app.use("/api/modules", moduleRouter);
 app.use("/api/activity", activityRouter);

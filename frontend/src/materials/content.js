@@ -51,7 +51,9 @@ export function storedLessonContent(content) {
     if (item.type === "pdf") return { id: item.id || crypto.randomUUID(), type: "pdf", name: item.name || item.file?.name, file: item.file, blob: item.blob };
     if (item.type === "video") return {
       id: item.id || crypto.randomUUID(), type: "video", name: item.name || item.resource?.name,
-      transcript: item.transcript || "", resource: item.resource?.blob ? { name: item.resource.name, kind: "video", blob: item.resource.blob } : undefined,
+      transcript: item.transcript || "", file: item.file,
+      objectKey: item.objectKey, contentType: item.contentType, url: item.url,
+      resource: item.resource?.blob ? { name: item.resource.name, kind: "video", blob: item.resource.blob } : undefined,
     };
     return item;
   });

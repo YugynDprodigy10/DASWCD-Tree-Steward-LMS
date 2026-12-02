@@ -1,7 +1,8 @@
 # Course navigation, quiz attempts, and learning materials
 
-This change extends the existing frontend. It does not implement backend routes,
-database migrations, production authentication, or S3/MinIO provisioning.
+This handoff began as frontend-only work. Backend routes and a database migration
+now persist shared lesson materials; production AWS bucket/IAM setup remains an
+environment task documented in `s3-material-storage.md`.
 
 ## Implemented frontend behavior
 
@@ -49,20 +50,21 @@ token refresh or claim that its demo-role expiry validates real sessions.
 
 ## Backend handoff: shared files
 
-The frontend adapter is disabled by default. Do not enable
-`VITE_MATERIALS_API_ENABLED=true` until these proposed endpoints exist and are tested:
+The authenticated materials API is implemented. Shared uploads require the S3 environment settings described in `docs/s3-material-storage.md`.
 
 | Method | URL | Response |
 | --- | --- | --- |
 | GET | `/api/modules/:moduleId/materials` | `{ materials: Material[] }` |
+| POST | `/api/modules/:moduleId/materials/upload-url` | `{ uploadUrl, objectKey, contentType, expiresIn }` |
 | POST | `/api/modules/:moduleId/materials` | `{ material: Material }` |
 | PATCH | `/api/materials/:id` | `{ material: Material }` |
+| DELETE | `/api/materials/:id` | `204` |
 
-POST/PATCH accept multipart form data: `metadata` is JSON containing `title`,
-`description`, `transcript`, and `published`; `file` contains the binary upload.
-PATCH may omit `file` to retain it. Save file and metadata together; return success
-only once durable storage is confirmed. Consider an idempotency key before enabling
-automatic retries: a timeout can occur after a successful server save.
+The API checks instructor assignment before signing uploads, verifies S3 object
+type and size before persisting lesson content, and returns short-lived signed
+download URLs to authorized viewers. Student access is limited to enrolled users
+and published lessons; instructors/admins can manage materials. S3 credentials
+remain server-side and are never sent to the browser.
 
 `Material` uses the existing card model:
 
@@ -95,7 +97,7 @@ Manual browser checks performed: student same-tab quiz, answer restoration on
 refresh, Back/Forward, keyboard submission, one attempt per quiz, and PDF demo
 save/open after refresh.
 
-Still requires backend integration testing: secure session restore/expiry, actual
-shared uploads and interrupted network retries, access to protected files, and production deployment configuration.
+Still requires production verification: interrupted network retries, access to
+protected files, and the configured AWS bucket/IAM/CORS settings.
 Video transcript validation and file constraints have frontend checks; test real
 video playback, captions, mobile devices, and storage-quota failures before release.
