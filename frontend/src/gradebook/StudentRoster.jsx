@@ -41,7 +41,7 @@ export default function StudentRoster({ user, moduleId, moduleTitle }) {
         {students.length === 0 ? (
           <p className="muted">No active students are enrolled in this module.</p>
         ) : (
-          <div className="gradebook-scroll">
+          <div className="gradebook-scroll" tabIndex={0} role="region" aria-label={`Students in ${module.moduleName}`}>
             <table className="roster-table">
               <thead>
                 <tr>

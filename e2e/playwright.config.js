@@ -2,7 +2,8 @@ import { defineConfig, devices } from "@playwright/test";
 
 // Browser tests for Steward Tree. Playwright starts the real API (with a fake
 // S3 bucket, see support/api.mjs) and the Vite dev server, then runs every
-// journey at desktop size and at phone size.
+// journey in Chromium (desktop and Android phone) and in WebKit, Safari's
+// engine (desktop and iPhone).
 //
 // Run with ./test.sh (Docker), or see e2e/README.md to run it on your machine.
 const API_PORT = process.env.E2E_API_PORT || "3100";
@@ -33,6 +34,9 @@ export default defineConfig({
   projects: [
     { name: "desktop", testDir: "./tests", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 900 } } },
     { name: "phone", testDir: "./tests", use: { ...devices["Pixel 7"] } },
+    // Safari's engine (WebKit): many volunteers use iPhones, where every browser is Safari underneath
+    { name: "desktop-safari", testDir: "./tests", use: { ...devices["Desktop Safari"], viewport: { width: 1280, height: 900 } } },
+    { name: "iphone", testDir: "./tests", use: { ...devices["iPhone 14"] } },
     // signed-in Lighthouse audits (see lighthouse/signed-in.spec.js)
     { name: "lighthouse", testDir: "./lighthouse", timeout: 180_000 },
   ],

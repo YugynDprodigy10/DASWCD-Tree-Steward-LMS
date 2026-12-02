@@ -8,9 +8,9 @@ export async function requestHeaders(user) {
 export function responseError(status, message) {
   if (status === 401) {
     window.dispatchEvent(new Event("session-expired"));
-    return new Error(
-      "Please sign in again. Your quiz draft is saved in this tab.",
-    );
+    // every expired request lands here, not just quizzes (quiz answers in
+    // progress are kept in this tab either way; see QuizRunner)
+    return new Error("Your session ended. Please sign in again.");
   }
   return new Error(message || "Service unavailable. Please try again.");
 }

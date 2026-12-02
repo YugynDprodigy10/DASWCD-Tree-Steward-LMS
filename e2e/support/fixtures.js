@@ -2,6 +2,10 @@
 // setting up data through the API, and accessibility checks.
 import { test as base, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { createRequire } from "node:module";
+
+// the backend's Postgres client, for the few steps a browser can't do (see acceptInvitation)
+const pg = createRequire(new URL("../../backend/package.json", import.meta.url))("pg");
 
 const API = `http://localhost:${process.env.E2E_API_PORT || "3100"}/api`;
 const ACCOUNT = { student: "Test student", instructor: "Test instructor", admin: "Test administrator" };
@@ -40,7 +44,9 @@ export const test = base.extend({
       const { keys } = await (await fetch(`http://localhost:${process.env.E2E_API_PORT || "3100"}/e2e/bucket`)).json();
       return keys.filter((key) => key.startsWith(`materials/${moduleId}/`));
     };
-    await use({ as, bucket });
+    // accounts created in the Auth0 stand-in, and who was sent a setup email
+    const auth0 = async () => (await fetch(`http://localhost:${process.env.E2E_API_PORT || "3100"}/e2e/auth0`)).json();
+    await use({ as, bucket, auth0 });
     await Promise.all(contexts.map((request) => request.dispose()));
   },
 
@@ -95,4 +101,24 @@ export async function expectAccessible(page, testInfo, screen) {
     problems.map((problem) => `${problem.id}: ${problem.help} (${problem.nodes.length}×: ${problem.nodes.slice(0, 3).map((node) => node.target.join(" ")).join(", ")})`),
     `accessibility problems on ${screen}`,
   ).toEqual([]);
+}
+
+// An invited person joins the People list after their first Auth0 sign-in. The
+// tests can't sign in through Auth0, so this marks the invitation accepted the
+// way that first sign-in does.
+export async function acceptInvitation(email) {
+  const client = new pg.Client({
+    host: process.env.DB_HOST || "localhost",
+    port: Number(process.env.DB_PORT || 5435),
+    user: process.env.POSTGRES_USER || "appuser",
+    password: process.env.POSTGRES_PASSWORD || "apppassword",
+    database: process.env.POSTGRES_DB || "e2e",
+  });
+  await client.connect();
+  try {
+    const result = await client.query("UPDATE users SET auth0InvitePending = FALSE WHERE email = $1", [email]);
+    expect(result.rowCount, `invited account for ${email}`).toBe(1);
+  } finally {
+    await client.end();
+  }
 }

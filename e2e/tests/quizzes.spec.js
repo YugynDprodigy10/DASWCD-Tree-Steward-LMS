@@ -2,7 +2,6 @@
 // once; the instructor adjusts the student's module grade and the student sees it.
 import { test, expect, signIn, signOut, openModule, openPage, expectAccessible } from "../support/fixtures.js";
 
-const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 test("a quiz is built, taken once, graded, and the grade adjusted", async ({ page, freshModule }, testInfo) => {
   const module = await freshModule("Quizzes");
@@ -55,12 +54,12 @@ test("a quiz is built, taken once, graded, and the grade adjusted", async ({ pag
   // the instructor adjusts the module grade
   await signIn(page, "instructor");
   await openPage(page, "Gradebook");
-  await page.getByRole("button", { name: new RegExp(`^Adjust grade for .+ in ${escape(module.title)}$`) }).click();
+  await page.getByRole("button", { name: `Adjust grade for test student 1 in ${module.title}` }).click();
   await page.getByLabel("Adjusted grade (%)").fill("85");
   await page.getByLabel("Note for the student (optional)").fill("Great field work");
   await expectAccessible(page, testInfo, "gradebook with grade adjuster");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("button", { name: new RegExp(`^Edit adjustment for .+ in ${escape(module.title)}$`) })).toBeVisible();
+  await expect(page.getByRole("button", { name: `Edit adjustment for test student 1 in ${module.title}` })).toBeVisible();
   await signOut(page);
 
   // the student sees the adjusted grade and the note

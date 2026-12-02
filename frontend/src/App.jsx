@@ -266,6 +266,8 @@ function CourseApp({ auth0, testLoginEnabled }) {
     };
   }, []);
   const heading = useRef(null);
+  // set when the next message should take keyboard focus (see setItemCompleted)
+  const focusNextMessage = useRef(false);
   const isAuthenticated = auth0?.isAuthenticated;
   const authSubject = auth0?.profile?.sub;
   const getAccessTokenSilently = auth0?.getAccessTokenSilently;
@@ -380,6 +382,9 @@ function CourseApp({ auth0, testLoginEnabled }) {
     setPendingItem(`block-${block.id}`);
     try {
       await completions.setCompleted(block.id, completed);
+      // the card (and the button that was focused) leaves this list, so move
+      // focus to the confirmation instead of dropping it to the top of the page
+      focusNextMessage.current = true;
       setMessage(
         completed
           ? `Marked “${block.title}” as complete. Find it under Completed.`
@@ -392,7 +397,11 @@ function CourseApp({ auth0, testLoginEnabled }) {
     }
   }
   useEffect(() => {
-    if (role) {
+    // after moving to another page, focus its heading so screen readers announce
+    // it. Not while someone is choosing a module in the module list: arrow keys
+    // change the module one step at a time, and moving focus would stop them
+    // after the first step.
+    if (role && document.activeElement?.id !== "module-select") {
       heading.current?.focus({ preventScroll: true });
       window.scrollTo(0, 0);
     }
@@ -545,6 +554,8 @@ function CourseApp({ auth0, testLoginEnabled }) {
     }
     if (values.type === "Announcement" && user) {
       await announcements.save(values);
+      // like lessons, go to the module so the new or changed card is in view
+      navigateRoute({ page: "Home", quizId: null, builderId: null });
       setEditor(null);
       setMessage(
         values.published
@@ -566,6 +577,7 @@ function CourseApp({ auth0, testLoginEnabled }) {
           )
         : [...previous, { ...values, id: crypto.randomUUID(), moduleId }],
     );
+    navigateRoute({ page: "Home", quizId: null, builderId: null });
     setEditor(null);
     setMessage("Content block saved for this demo session.");
   }
@@ -804,8 +816,8 @@ function CourseApp({ auth0, testLoginEnabled }) {
         {preview && (
           <div className="preview-banner">
             <span>
-              <strong>Student preview</strong> · Only published sample content
-              is shown.
+              <strong>Student preview</strong> · Only published content is
+              shown.
             </span>
             <button
               className="secondary"
@@ -919,7 +931,18 @@ function CourseApp({ auth0, testLoginEnabled }) {
               </div>
             )}
           {message && (
-            <p role="status" className="success-message">
+            <p
+              role="status"
+              className="success-message"
+              key={message}
+              tabIndex={-1}
+              ref={(node) => {
+                if (node && focusNextMessage.current) {
+                  focusNextMessage.current = false;
+                  node.focus();
+                }
+              }}
+            >
               {message}
             </p>
           )}
@@ -1062,7 +1085,7 @@ function CourseApp({ auth0, testLoginEnabled }) {
           {page === "Gradebook" && (
             <Gradebook user={user} role="teacher" />
           )}
-          {page === "Analytics" && <StudentAnalytics user={user} />}
+          {page === "Analytics" && <StudentAnalytics user={user} moduleId={moduleId} />}
           {page === "Students" && (
             <StudentRoster
               user={user}

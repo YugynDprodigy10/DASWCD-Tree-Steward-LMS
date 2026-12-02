@@ -1,5 +1,6 @@
 // Runs the real Steward Tree API for the browser tests, with S3 replaced by a
-// small in-memory bucket so lesson uploads work without AWS keys.
+// small in-memory bucket so lesson uploads work without AWS keys, and Auth0's
+// account and email requests answered locally so admin invitations work too.
 //
 // Everything else is real: Express routes, permissions, and the Postgres
 // database named by DB_* / POSTGRES_* (the tests reset it first, so point it at
@@ -15,6 +16,45 @@ const S3_URL = `http://localhost:${S3_PORT}`;
 for (const name of ["S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"]) {
   process.env[name] ||= "e2e-fake";
 }
+
+// Admin invitations call Auth0's Management API. These settings point them at a
+// made-up tenant, and the fetch wrapper below answers for it, so invites work
+// without a real Auth0 tenant and no email is ever sent.
+const AUTH0_HOST = "auth0.e2e.invalid";
+Object.assign(process.env, {
+  AUTH0_DOMAIN: AUTH0_HOST,
+  AUTH0_MGMT_CLIENT_ID: "e2e-management-client",
+  AUTH0_MGMT_CLIENT_SECRET: "e2e-management-secret",
+  AUTH0_SPA_CLIENT_ID: "e2e-spa-client",
+  AUTH0_DATABASE_CONNECTION: "Username-Password-Authentication",
+});
+const auth0 = { users: new Map(), setupEmails: [] };
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (input, init = {}) => {
+  const url = new URL(typeof input === "string" ? input : input.url);
+  if (url.hostname !== AUTH0_HOST) return realFetch(input, init);
+  const body = init.body ? JSON.parse(init.body) : {};
+  const json = (status, data) => new Response(data === null ? null : JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+  if (url.pathname === "/oauth/token") return json(200, { access_token: "e2e-management-token", expires_in: 86400 });
+  if (url.pathname === "/api/v2/users" && init.method === "POST") {
+    if ([...auth0.users.values()].some((user) => user.email === body.email)) return json(409, { message: "The user already exists." });
+    const id = `auth0|e2e-${auth0.users.size + 1}`;
+    auth0.users.set(id, { email: body.email, name: body.name });
+    return json(201, { user_id: id, email: body.email });
+  }
+  if (url.pathname.startsWith("/api/v2/users/") && init.method === "DELETE") {
+    auth0.users.delete(decodeURIComponent(url.pathname.slice("/api/v2/users/".length)));
+    return json(204, null);
+  }
+  if (url.pathname === "/dbconnections/change_password") {
+    auth0.setupEmails.push(body.email);
+    return json(200, "We've just sent you an email to reset your password.");
+  }
+  return json(404, { message: `The e2e Auth0 stand-in doesn't handle ${init.method || "GET"} ${url.pathname}` });
+};
 
 const { storage } = await import("../../backend/src/storage/s3.js");
 const { default: app } = await import("../../backend/src/app.js");
@@ -129,7 +169,11 @@ Object.assign(storage, {
   },
 });
 
-// lets tests check what's in the bucket
+// let tests check what's in the bucket, and which Auth0 accounts and setup emails were made
 app.get("/e2e/bucket", (req, res) => res.json({ keys: [...objects.keys()] }));
+app.get("/e2e/auth0", (req, res) => res.json({
+  users: [...auth0.users.values()].map((user) => user.email),
+  setupEmails: auth0.setupEmails,
+}));
 
 app.listen(API_PORT, () => console.log(`E2E API on http://localhost:${API_PORT}, fake S3 on ${S3_URL}`));

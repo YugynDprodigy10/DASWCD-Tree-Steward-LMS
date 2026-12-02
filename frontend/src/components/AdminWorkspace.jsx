@@ -214,7 +214,9 @@ function PersonForm({ person, mode, onSave, onClose, emailTaken, modules, liveIn
                 : liveInvite
                   ? saving ? "Creating account…" : "Send account setup email"
                   : "Create sample invitation"
-              : "Save sample changes"}
+              : liveAccount
+                ? saving ? "Saving…" : "Save changes"
+                : "Save sample changes"}
           </button>
         </div>
       </form>

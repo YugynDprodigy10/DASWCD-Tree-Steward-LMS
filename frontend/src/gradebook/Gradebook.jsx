@@ -61,7 +61,7 @@ export default function Gradebook({ user, role }) {
             module.students.length === 0 ? (
               <p className="muted">No active students are enrolled in this module.</p>
             ) : (
-              <div className="gradebook-scroll">
+              <div className="gradebook-scroll" tabIndex={0} role="region" aria-label={`Grades for ${module.moduleName}`}>
                 <table>
                   <thead>
                     <tr>

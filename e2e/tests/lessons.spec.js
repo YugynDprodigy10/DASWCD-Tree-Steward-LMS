@@ -18,7 +18,11 @@ function largeVideo(testInfo) {
   return path;
 }
 
-test("instructor publishes a lesson with text, a PDF and a video; a student opens it", async ({ page, api, freshModule }, testInfo) => {
+// Playwright's Linux build of WebKit can't decode H.264 video (real Safari can),
+// so in WebKit the tests check the video file is served instead of playing it.
+const playsVideo = (browserName) => browserName !== "webkit";
+
+test("instructor publishes a lesson with text, a PDF and a video; a student opens it", async ({ page, api, freshModule, browserName }, testInfo) => {
   const module = await freshModule("Lessons");
   const title = `Pruning young mesquites ${testInfo.project.name}`;
 
@@ -43,7 +47,11 @@ test("instructor publishes a lesson with text, a PDF and a video; a student open
     "Section 3: Video – field-walk.mp4",
   ]);
   // the new video previews before it is uploaded
-  await expect.poll(() => page.locator(".lesson-video video").evaluate((video) => video.readyState)).toBeGreaterThan(0);
+  if (playsVideo(browserName)) {
+    await expect.poll(() => page.locator(".lesson-video video").evaluate((video) => video.readyState)).toBeGreaterThan(0);
+  } else {
+    await expect(page.locator(".lesson-video video")).toHaveAttribute("src", /^blob:/);
+  }
   await expectAccessible(page, testInfo, "lesson editor");
 
   await page.getByRole("button", { name: "Publish to students" }).click();
@@ -62,8 +70,13 @@ test("instructor publishes a lesson with text, a PDF and a video; a student open
   const pdfUrl = await dialog.locator(".lesson-pdf iframe").getAttribute("src");
   const pdf = await page.request.get(pdfUrl);
   expect(pdf.headers()["content-type"]).toBe("application/pdf");
-  await expect.poll(() => dialog.locator(".lesson-video video").evaluate((video) => video.readyState)).toBeGreaterThan(0);
-  expect(await dialog.locator(".lesson-video video").evaluate((video) => Math.round(video.duration))).toBe(2);
+  if (playsVideo(browserName)) {
+    await expect.poll(() => dialog.locator(".lesson-video video").evaluate((video) => video.readyState)).toBeGreaterThan(0);
+    expect(await dialog.locator(".lesson-video video").evaluate((video) => Math.round(video.duration))).toBe(2);
+  } else {
+    const video = await page.request.get(await dialog.locator(".lesson-video video").getAttribute("src"));
+    expect(video.headers()["content-type"]).toBe("video/mp4");
+  }
   await expect(dialog.getByText("Start with the dead branches.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: /Edit/ })).toHaveCount(0);
   await expectAccessible(page, testInfo, "lesson for a student");

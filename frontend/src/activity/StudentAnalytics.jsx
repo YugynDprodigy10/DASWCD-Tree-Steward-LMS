@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiRequest } from "../api/client.js";
 import "./student-analytics.css";
 
@@ -11,7 +11,10 @@ function formatDuration(seconds) {
   return `${hours} hr ${minutes % 60} min`;
 }
 
-export default function StudentAnalytics({ user }) {
+// moduleId: the module the instructor is viewing in the course, shown first
+export default function StudentAnalytics({ user, moduleId }) {
+  // only the first choice: after that the page's own module list decides
+  const startingModuleId = useRef(moduleId);
   const [moduleState, setModuleState] = useState({
     key: null,
     modules: [],
@@ -34,10 +37,13 @@ export default function StudentAnalytics({ user }) {
       .then(({ modules }) => {
         if (!active) return;
         setModuleState({ key, modules, loading: false, error: "" });
+        const has = (id) => modules.some((module) => String(module.id) === String(id));
         setSelectedModuleId((current) =>
-          modules.some((module) => String(module.id) === current)
+          has(current)
             ? current
-            : String(modules[0]?.id ?? ""),
+            : has(startingModuleId.current)
+              ? String(startingModuleId.current)
+              : String(modules[0]?.id ?? ""),
         );
       })
       .catch((error) => {
