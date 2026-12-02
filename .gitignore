@@ -24,3 +24,7 @@ npm-debug.log*
 # Lighthouse CI
 .lighthouseci/
 lighthouse-reports/
+# Browser test results
+e2e/test-results/
+e2e/playwright-report/
+loadtest/.scenario.json

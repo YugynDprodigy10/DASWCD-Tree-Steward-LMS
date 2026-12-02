@@ -33,7 +33,7 @@ export default function GradeAdjuster({ user, module, student, onSaved }) {
       <button
         type="button"
         className="secondary gradebook-adjust"
-        aria-label={`Adjust ${student.name}'s grade for ${module.moduleName}`}
+        aria-label={`${student.adjustment ? "Edit adjustment" : "Adjust grade"} for ${student.name} in ${module.moduleName}`}
         onClick={() => setOpen(true)}
       >
         {student.adjustment ? "Edit adjustment" : "Adjust grade"}

@@ -214,7 +214,9 @@ function PersonForm({ person, mode, onSave, onClose, emailTaken, modules, liveIn
                 : liveInvite
                   ? saving ? "Creating account…" : "Send account setup email"
                   : "Create sample invitation"
-              : "Save sample changes"}
+              : liveAccount
+                ? saving ? "Saving…" : "Save changes"
+                : "Save sample changes"}
           </button>
         </div>
       </form>
@@ -881,10 +883,11 @@ export default function AdminWorkspace({ brand, user, onExit, onOpenCourse }) {
             </section>
           )}
           {page === "Analytics" && <StudentAnalytics user={user} />}
-          <footer className="workspace-footer">
-            <span>Steward Tree · Rooted in community.</span>
-            <span>Single-class administrator prototype</span>
-          </footer>
+          {!user && (
+            <footer className="workspace-footer">
+              <span>Single-class administrator prototype</span>
+            </footer>
+          )}
         </main>
       </div>
       {dialog && ["invite", "add", "email", "access"].includes(dialog.mode) && (

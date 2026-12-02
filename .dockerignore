@@ -1,0 +1,12 @@
+# Only used by builds whose context is the repository root (e2e, loadtest).
+**/node_modules
+**/.env
+**/.env.*
+!**/.env.example
+**/dist
+.git
+e2e/test-results
+e2e/playwright-report
+frontend/lighthouse-reports
+frontend/.lighthouseci
+loadtest/.scenario.json

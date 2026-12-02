@@ -12,11 +12,18 @@ export const pages = [
 // null: the demo's 12 sample modules. "pending": a signed-in user's module
 // list is still loading, so any module number is kept for now.
 let availableModuleIds = null;
+// the module to open when the address doesn't name one (or names one this
+// person can't open): the first in their list, unless a better one is given
+let startingModuleId = 1;
 
-export function setAvailableModuleIds(moduleIds) {
+export function setAvailableModuleIds(moduleIds, preferredId) {
   availableModuleIds = moduleIds === "pending"
     ? "pending"
     : Array.isArray(moduleIds) ? new Set(moduleIds) : null;
+  const ids = Array.isArray(moduleIds) ? moduleIds : null;
+  startingModuleId = ids
+    ? (ids.includes(preferredId) ? preferredId : ids[0] ?? 1)
+    : preferredId ?? 1;
 }
 
 export function readRoute(search = window.location.search) {
@@ -33,7 +40,7 @@ export function readRoute(search = window.location.search) {
           ? availableModuleIds.has(moduleId)
           : moduleId <= 12)
         ? moduleId
-        : 2,
+        : startingModuleId,
     quizId: params.get("quiz") || null,
     builderId: params.get("builder") || null,
     preview: params.get("preview") === "true",

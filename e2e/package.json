@@ -1,0 +1,17 @@
+{
+  "name": "e2e",
+  "private": true,
+  "type": "module",
+  "description": "Browser tests for Steward Tree: Playwright journeys, accessibility checks, and Lighthouse audits of signed-in screens.",
+  "scripts": {
+    "test": "playwright test",
+    "lighthouse": "node lighthouse/audit.mjs",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "1.63.0",
+    "lighthouse": "^13.6.0",
+    "puppeteer-core": "^26.0.0"
+  }
+}

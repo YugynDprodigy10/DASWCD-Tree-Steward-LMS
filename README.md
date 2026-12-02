@@ -57,7 +57,13 @@ Sign in with the **Test student**, **Test instructor**, or **Test administrator*
 ./test.sh
 ```
 
-This runs every automated check in Docker, exactly as GitHub Actions does on each pull request: migrations and all API tests against a fresh, throwaway database, then frontend lint, tests, and a production build.
+This runs every automated check in Docker, exactly as GitHub Actions does on each pull request:
+
+- **Backend:** migrations and all API tests against a fresh, throwaway database.
+- **Frontend:** lint, unit tests, and a production build.
+- **Browser:** Playwright journeys for students, instructors and admins in Chromium and Safari's engine (WebKit), at desktop and phone size, with accessibility checks on every screen and Lighthouse audits of signed-in screens. See [e2e/README.md](e2e/README.md).
+
+The load test (40 students submitting a quiz at the same moment, with k6) runs separately with `./loadtest.sh`. See [loadtest/README.md](loadtest/README.md). CI runs it on every pull request, along with Lighthouse on the sign-in page ([docs/lighthouse.md](docs/lighthouse.md)).
 
 ## Student activity analytics
 

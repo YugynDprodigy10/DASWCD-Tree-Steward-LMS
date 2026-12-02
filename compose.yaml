@@ -116,5 +116,68 @@ services:
       dockerfile: Dockerfile.dev
     command: ["sh", "-c", "npm run lint && npm test && npm run build"]
 
+  # Browser tests: Playwright journeys at desktop and phone size, accessibility
+  # checks, and Lighthouse audits of signed-in screens. See e2e/README.md.
+  e2e-database:
+    profiles: ["test"]
+    image: postgres:18
+    environment:
+      <<: *db
+      POSTGRES_DB: e2e
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U appuser -d e2e"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  e2e:
+    profiles: ["test"]
+    build:
+      context: .
+      dockerfile: e2e/Dockerfile
+    depends_on:
+      e2e-database:
+        condition: service_healthy
+    environment:
+      <<: *db
+      POSTGRES_DB: e2e
+      DB_HOST: e2e-database
+      DB_PORT: 5432
+      CI: ${CI:-}
+    volumes:
+      - ./e2e/test-results:/app/e2e/test-results
+      - ./e2e/playwright-report:/app/e2e/playwright-report
+
+  # Load test: 40 students submit a quiz at once (k6). See loadtest/README.md.
+  loadtest-database:
+    profiles: ["loadtest"]
+    image: postgres:18
+    environment:
+      <<: *db
+      POSTGRES_DB: loadtest
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U appuser -d loadtest"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  loadtest:
+    profiles: ["loadtest"]
+    build:
+      context: .
+      dockerfile: loadtest/Dockerfile
+    depends_on:
+      loadtest-database:
+        condition: service_healthy
+    environment:
+      <<: *db
+      POSTGRES_DB: loadtest
+      DB_HOST: loadtest-database
+      DB_PORT: 5432
+
 volumes:
   postgres_data:
