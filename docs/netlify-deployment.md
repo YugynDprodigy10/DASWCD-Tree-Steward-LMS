@@ -48,9 +48,9 @@ Open **Project configuration → Environment variables** and add these values fo
 | `VITE_AUTH0_AUDIENCE` | The API audience configured for the LMS |
 | `VITE_ENABLE_TEST_LOGIN` | `false` |
 | `VITE_MATERIALS_API_ENABLED` | `true` by default; set `false` to disable shared materials |
-| `AWS_REGION` | AWS region where the private media bucket is created |
-| `S3_MATERIALS_BUCKET` | Name of the private S3 bucket for course media |
-| `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` | IAM credentials scoped to the media bucket; enter only as Netlify secret variables |
+| `S3_REGION` | AWS region where the private media bucket is created |
+| `S3_BUCKET` | Name of the private S3 bucket for course media |
+| `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` | IAM credentials scoped to the media bucket; enter only as Netlify secret variables |
 | `AUTH0_DOMAIN` | Same Auth0 tenant domain |
 | `AUTH0_AUDIENCE` | Same LMS API audience |
 | `AUTH0_SPA_CLIENT_ID` | Same single-page application client ID |

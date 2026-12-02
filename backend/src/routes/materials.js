@@ -27,15 +27,20 @@ function toId(value) {
 }
 
 function getStorage() {
-  const region = process.env.AWS_REGION?.trim();
-  const bucket = process.env.S3_MATERIALS_BUCKET?.trim();
-  if (!region || !bucket) {
-    const error = new Error("Video storage is not configured. Set AWS_REGION and S3_MATERIALS_BUCKET.");
+  const region = process.env.S3_REGION?.trim();
+  const bucket = process.env.S3_BUCKET?.trim();
+  const accessKeyId = process.env.S3_ACCESS_KEY_ID?.trim();
+  const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY?.trim();
+  if (!region || !bucket || !accessKeyId || !secretAccessKey) {
+    const error = new Error("Video storage is not configured. Set S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, and S3_SECRET_ACCESS_KEY.");
     error.status = 503;
     throw error;
   }
   if (!s3Client || s3Region !== region) {
-    s3Client = new S3Client({ region });
+    s3Client = new S3Client({
+      region,
+      credentials: { accessKeyId, secretAccessKey },
+    });
     s3Region = region;
   }
   return { s3: s3Client, bucket };

@@ -55,11 +55,11 @@ authorized users.
    The API does not need bucket listing or public-access permissions. Keep the
    access key and secret private.
 5. In Netlify, open **Project configuration → Environment variables** and set
-   `AWS_REGION`, `S3_MATERIALS_BUCKET`, `AWS_ACCESS_KEY_ID`, and
-   `AWS_SECRET_ACCESS_KEY` for Production and Deploy Previews. Set
+   `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, and
+   `S3_SECRET_ACCESS_KEY` for Production and Deploy Previews. Set
    `VITE_MATERIALS_API_ENABLED=true` (it is enabled by default; set it to
-   `false` only to disable shared materials). Never use a `VITE_` prefix on AWS
-   credentials.
+   `false` only to disable shared materials). These server-side variables do
+   not use a `VITE_` prefix.
 6. Trigger a new deploy after saving the environment variables. The repository
    migration creates the Postgres lesson table during deployment. Check the
    Netlify Function log if the API reports missing S3 configuration or access.
