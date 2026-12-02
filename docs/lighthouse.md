@@ -6,9 +6,9 @@
 
 Lighthouse CI serves the built `frontend/dist` folder and audits it 3 times with mobile settings, then uses the median run. Settings are in `frontend/lighthouserc.json`.
 
-- Only the login page is audited. Other screens require signing in or clicking through a demo.
+- Lighthouse CI audits only the sign-in page, including its load performance. Signed-in screens are audited by the browser tests (`e2e/lighthouse/signed-in.spec.js`), which sign in first and audit each screen as it is.
 - The static server has no API behind it, so anything that calls `/api` fails during the audit (see [Expected findings](#expected-findings-not-bugs)).
-- Score targets are 90 in every category. They are warnings only, so a lower score does not fail the build yet.
+- Accessibility, best practices and SEO must score at least 90, or the check fails. Performance below 90 is only a warning, because load speed on shared CI machines varies from run to run.
 
 ## Run it locally
 

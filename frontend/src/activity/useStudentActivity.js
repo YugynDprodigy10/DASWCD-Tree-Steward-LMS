@@ -48,7 +48,8 @@ export function useStudentActivity({
       !user?.getAccessTokenSilently ||
       role !== "student" ||
       preview ||
-      !trackedPageKey
+      !trackedPageKey ||
+      !trackedModuleId
     ) {
       return undefined;
     }

@@ -286,7 +286,9 @@ function CourseApp({ auth0, testLoginEnabled }) {
     user,
     role,
     preview,
-    moduleId,
+    // only modules this person can open; with none open (or the list still
+    // loading) there is nothing to record against
+    moduleId: modules.some((item) => item.id === moduleId) ? moduleId : null,
     page,
     quizId: route.quizId,
     detail,
@@ -620,10 +622,10 @@ function CourseApp({ auth0, testLoginEnabled }) {
       <div className="card-actions">
         {canReorder && (
           <>
-            <button className="text-button" disabled={busy || index === 0} onClick={() => moveItem(list, index, "up")} aria-label={`Move ${title} up`}>
+            <button className="text-button" disabled={busy || index === 0} onClick={() => moveItem(list, index, "up")} aria-label={`Move up: ${title}`}>
               ↑ Move up
             </button>
-            <button className="text-button" disabled={busy || index === list.length - 1} onClick={() => moveItem(list, index, "down")} aria-label={`Move ${title} down`}>
+            <button className="text-button" disabled={busy || index === list.length - 1} onClick={() => moveItem(list, index, "down")} aria-label={`Move down: ${title}`}>
               ↓ Move down
             </button>
           </>
@@ -634,7 +636,7 @@ function CourseApp({ auth0, testLoginEnabled }) {
             className={place === "done" ? "text-button" : "secondary"}
             disabled={busy}
             onClick={() => setItemCompleted(block, place !== "done")}
-            aria-label={place === "done" ? `Mark ${title} as not complete` : `Mark ${title} as complete`}
+            aria-label={place === "done" ? `Mark as not complete: ${title}` : `Mark complete: ${title}`}
           >
             {place === "done" ? "Mark as not complete" : "✓ Mark complete"}
           </button>

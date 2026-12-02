@@ -1,6 +1,8 @@
 /* Color themes. Generated from the original light colors; each name says how the
    color is used (bg, fg = text, line = border, shadow) and its light value.
-   Light mode looks exactly as before. Edit a dark value here to tune it. */
+   Edit a value here to tune it. Some light text colors were later darkened
+   to meet WCAG AA contrast (4.5:1), so a few names no longer match their
+   light value; the name is only an identifier. */
 :root {
   color-scheme: light;
   --bg-24-45-36-0361: rgba(24, 45, 36, 0.361);
@@ -60,54 +62,54 @@
   --fg-514171: #514171;
   --fg-526647: #526647;
   --fg-526648: #526648;
-  --fg-527442: #527442;
+  --fg-527442: #517341;
   --fg-53614f: #53614f;
   --fg-56684c: #56684c;
   --fg-567335: #567335;
   --fg-596b54: #596b54;
-  --fg-627359: #627359;
-  --fg-63745a: #63745a;
-  --fg-65705e: #65705e;
-  --fg-657655: #657655;
+  --fg-627359: #5e6f55;
+  --fg-63745a: #5d6e54;
+  --fg-65705e: #626d5b;
+  --fg-657655: #5e6f4e;
   --fg-68645e: #68645e;
-  --fg-687b59: #687b59;
-  --fg-687e5a: #687e5a;
-  --fg-697568: #697568;
-  --fg-697b5d: #697b5d;
-  --fg-6b7763: #6b7763;
-  --fg-6b7a70: #6b7a70;
-  --fg-6b7c5f: #6b7c5f;
-  --fg-6c7567: #6c7567;
-  --fg-6c7c61: #6c7c61;
-  --fg-6d8c5e: #6d8c5e;
-  --fg-6e7d64: #6e7d64;
-  --fg-6e805f: #6e805f;
+  --fg-687b59: #5d6f4e;
+  --fg-687e5a: #5a6f4c;
+  --fg-697568: #606c5f;
+  --fg-697b5d: #5e6f52;
+  --fg-6b7763: #616d59;
+  --fg-6b7a70: #5e6d63;
+  --fg-6b7c5f: #5e6f52;
+  --fg-6c7567: #636c5f;
+  --fg-6c7c61: #5f6f54;
+  --fg-6d8c5e: #537145;
+  --fg-6e7d64: #606e56;
+  --fg-6e805f: #5d6e4e;
   --fg-705c31: #705c31;
-  --fg-718066: #718066;
-  --fg-71816a: #71816a;
-  --fg-728066: #728066;
-  --fg-737f6c: #737f6c;
-  --fg-738167: #738167;
-  --fg-73836b: #73836b;
-  --fg-738667: #738667;
-  --fg-76846b: #76846b;
-  --fg-77866c: #77866c;
-  --fg-778b66: #778b66;
-  --fg-78866d: #78866d;
-  --fg-79836e: #79836e;
+  --fg-718066: #606e55;
+  --fg-71816a: #5e6e58;
+  --fg-728066: #616e55;
+  --fg-737f6c: #626d5b;
+  --fg-738167: #606e55;
+  --fg-73836b: #5f6e57;
+  --fg-738667: #5c6e50;
+  --fg-76846b: #606e56;
+  --fg-77866c: #606e55;
+  --fg-778b66: #5c6f4b;
+  --fg-78866d: #616e56;
+  --fg-79836e: #636d59;
   --fg-7a3028: #7a3028;
-  --fg-7b7056: #7b7056;
-  --fg-7c8a6d: #7c8a6d;
+  --fg-7b7056: #74694f;
+  --fg-7c8a6d: #616e52;
   --fg-7d6027: #7d6027;
-  --fg-7d8877: #7d8877;
+  --fg-7d8877: #636e5d;
   --fg-815019: #815019;
   --fg-8a5a12: #8a5a12;
   --fg-8ca276: #8ca276;
-  --fg-906b2e: #906b2e;
+  --fg-906b2e: #886426;
   --fg-934734: #934734;
   --fg-a9c394: #a9c394;
   --fg-aab49f: #aab49f;
-  --fg-af6d27: #af6d27;
+  --fg-af6d27: #9a5a09;
   --fg-ffffff: #ffffff;
   --line-355c43: #355c43;
   --line-365b43: #365b43;

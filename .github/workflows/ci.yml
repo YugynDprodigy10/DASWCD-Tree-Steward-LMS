@@ -17,9 +17,9 @@ concurrency:
 
 jobs:
   checks:
-    name: Backend tests and frontend checks
+    name: Backend, frontend and browser tests
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -29,9 +29,36 @@ jobs:
       # The same command developers run locally.
       - name: Run all tests in Docker
         run: ./test.sh
+        env:
+          CI: "true"
+
+      # screenshots, traces and Lighthouse reports from the browser tests
+      - name: Upload browser test report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          if-no-files-found: ignore
 
       - name: Check the development containers build
         run: docker compose build api frontend
+
+  # 40 students submit a quiz at the same moment; fails if 95% of requests
+  # take 500 ms or more. See loadtest/README.md.
+  load-test:
+    name: Load test (k6)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Run the load test in Docker
+        run: ./loadtest.sh
 
   # Lighthouse needs Chrome, which GitHub's runners already have, so it runs
   # outside Docker. See docs/lighthouse.md.
