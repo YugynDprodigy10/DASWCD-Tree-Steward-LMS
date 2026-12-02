@@ -200,6 +200,9 @@ export default function App({ auth0 = null, testLoginEnabled = false }) {
 function CourseApp({ auth0, testLoginEnabled }) {
   const [user, setUser] = useState(null);
   const [role, setRole] = useState(restoredDemoRole);
+  // An administrator can open the course with instructor tools on every
+  // module, then return to the admin workspace.
+  const [adminInCourse, setAdminInCourse] = useState(false);
   const [sessionMessage, setSessionMessage] = useState("");
   const { modules, ready: modulesReady } = useCourseModules(user);
   const route = useRoute(modulesReady ? modules : "pending");
@@ -224,6 +227,7 @@ function CourseApp({ auth0, testLoginEnabled }) {
     const expire = () => {
       setUser(null);
       setRole(null);
+      setAdminInCourse(false);
       sessionStorage.removeItem("steward-demo-view");
       setSessionMessage(
         "Your session ended. Sign in again to continue where you left off.",
@@ -249,6 +253,8 @@ function CourseApp({ auth0, testLoginEnabled }) {
   const materials = useMaterials(user, moduleId, Boolean(role));
   const announcements = useAnnouncements(user, moduleId, Boolean(role));
   const isInstructor = role === "instructor" && !preview;
+  // Signed-in administrators may manage every module (the API allows it).
+  const managesEveryModule = Boolean(user?.roles?.includes("administrator"));
   const canEditQuiz = isInstructor && (user ? true : moduleId === 2);
   const { quizzes: moduleQuizzes, error: quizError } = useModuleQuizzes(
     user,
@@ -269,7 +275,8 @@ function CourseApp({ auth0, testLoginEnabled }) {
   const currentModule = modules[moduleIndex] ?? modules[0];
   // Signed-in instructors edit the modules they're assigned to (the API checks
   // this too); the demo keeps its sample Week 2 module.
-  const canEdit = isInstructor && (user ? Boolean(currentModule?.assigned) : moduleId === 2);
+  const canEdit = isInstructor &&
+    (user ? managesEveryModule || Boolean(currentModule?.assigned) : moduleId === 2);
   const previousModule = moduleIndex > 0 ? modules[moduleIndex - 1] : null;
   const nextModule =
     moduleIndex >= 0 && moduleIndex < modules.length - 1
@@ -401,7 +408,22 @@ function CourseApp({ auth0, testLoginEnabled }) {
     return () => { active = false; };
   }, [isAuthenticated, authSubject, getAccessTokenSilently, enterLogin]);
 
+  function openCourseAsInstructor() {
+    setAdminInCourse(true);
+    setRole("instructor");
+    navigateRoute({ page: "Home", quizId: null, builderId: null, preview: false });
+    setMessage("");
+  }
+
+  function backToAdmin() {
+    setAdminInCourse(false);
+    setRole(user ? "administrator" : "admin");
+    navigateRoute({ page: "Home", quizId: null, builderId: null, preview: false });
+    setMessage("");
+  }
+
   function leaveDemo() {
+    setAdminInCourse(false);
     setUser(null);
     sessionStorage.removeItem("steward-demo-view");
     for (const key of Object.keys(sessionStorage)) {
@@ -505,7 +527,14 @@ function CourseApp({ auth0, testLoginEnabled }) {
       />
     );
   if (role === "admin" || role === "administrator")
-    return <AdminWorkspace brand={<Brand />} user={user} onExit={leaveDemo} />;
+    return (
+      <AdminWorkspace
+        brand={<Brand />}
+        user={user}
+        onExit={leaveDemo}
+        onOpenCourse={openCourseAsInstructor}
+      />
+    );
   
 
 
@@ -557,6 +586,11 @@ const navItems = isInstructor
           <span className="user-role">
             {user ? user.email : `${isInstructor ? "Instructor" : "Student"} sample view`}
           </span>
+          {adminInCourse && (
+            <button className="text-button" onClick={backToAdmin}>
+              ← Back to admin workspace
+            </button>
+          )}
           <button className="text-button" onClick={leaveDemo}>
             {user ? "Sign out →" : "Back to sign in →"}
           </button>
@@ -568,6 +602,14 @@ const navItems = isInstructor
             Tree Steward Program <span className="slash">/</span> {page}
           </span>
           <div className="topbar-actions">
+            {adminInCourse && (
+              <>
+                <span className="demo-badge">Admin · instructor view</span>
+                <button className="secondary" onClick={backToAdmin}>
+                  Back to admin
+                </button>
+              </>
+            )}
             <span className="demo-badge">{user ? "Signed in" : "Demo workspace"}</span>
             <button className="text-button mobile-signout" onClick={leaveDemo}>
               Sign out
@@ -615,7 +657,7 @@ const navItems = isInstructor
                 {modules.map((item) => (
                   <option key={item.id} value={item.id}>
                     Week {item.id}: {item.title}
-                    {isInstructor && (item.assigned ?? item.id === 2)
+                    {isInstructor && !managesEveryModule && (item.assigned ?? item.id === 2)
                       ? " · Assigned to you"
                       : ""}
                   </option>
