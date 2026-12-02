@@ -4,6 +4,7 @@ import authRouter from "./routes/auth.js";
 import adminRouter from "./routes/admin.js";
 import quizRouter from "./routes/quizzes.js";
 import gradebookRouter from "./routes/gradebook.js";
+import lessonsRouter from "./routes/lessons.js";
 import announcementRouter from "./routes/announcements.js";
 import moduleRouter from "./routes/modules.js";
 import activityRouter from "./routes/activity.js";
@@ -16,6 +17,7 @@ app.use("/api/admin", adminRouter);
 app.use("/api", quizRouter);
 app.use("/api", announcementRouter);
 app.use("/api/gradebook", gradebookRouter);
+app.use("/api", lessonsRouter);
 app.use("/api/modules", moduleRouter);
 app.use("/api/activity", activityRouter);
 

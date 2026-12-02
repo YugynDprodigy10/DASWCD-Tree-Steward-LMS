@@ -4,13 +4,14 @@
 
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:net";
+import { fileURLToPath } from "node:url";
 import pg from "pg";
 
 const { Client } = pg;
 
 // The Docker Compose file lives at the repository root, so point every
 // `docker compose` command at it no matter which folder the script runs from.
-const projectRoot = new URL("../../", import.meta.url).pathname;
+const projectRoot = fileURLToPath(new URL("../../", import.meta.url));
 const compose = (...args) => ["compose", "--project-directory", projectRoot, ...args];
 
 const connectionSettings = {

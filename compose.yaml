@@ -69,6 +69,9 @@ services:
     environment:
       API_PROXY_TARGET: http://api:3000
       VITE_ENABLE_TEST_LOGIN: ${VITE_ENABLE_TEST_LOGIN:-true}
+      # Lessons, PDFs and videos use the lessons API. Uploads also need the S3_*
+      # settings in backend/.env (see docs/s3-setup.md).
+      VITE_MATERIALS_API_ENABLED: ${VITE_MATERIALS_API_ENABLED:-true}
       VITE_USE_POLLING: "true"
     depends_on:
       - api

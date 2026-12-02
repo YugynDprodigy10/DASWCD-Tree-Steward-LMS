@@ -468,6 +468,14 @@ function CourseApp({ auth0, testLoginEnabled }) {
     setMessage(`Deleted the announcement “${block.title}”.`);
   }
 
+  async function deleteLesson(block) {
+    if (!canEdit) throw new Error("You cannot edit this module.");
+    await materials.remove(block.id);
+    navigateRoute({ page: "Home", quizId: null, builderId: null });
+    setEditor(null);
+    setMessage(`Deleted the lesson “${block.title}”.`);
+  }
+
   async function saveBlock(values, file, onProgress) {
     if (!canEdit) throw new Error("You cannot edit this module.");
     if (values.type === "Learning material") {
@@ -475,9 +483,11 @@ function CourseApp({ auth0, testLoginEnabled }) {
       navigateRoute({ page: "Home", quizId: null, builderId: null });
       setEditor(null);
       setMessage(
-        values.published
-          ? `Published “${values.title}” to students.`
-          : `Saved “${values.title}” as a draft. Students can't see it yet.`,
+        !values.published
+          ? `Saved “${values.title}” as a draft. Students can't see it yet.`
+          : values.id && editor?.block?.published
+            ? `Saved your changes to “${values.title}”.`
+            : `Published “${values.title}” to students.`,
       );
       return;
     }
@@ -651,6 +661,7 @@ const navItems = isInstructor
               user={user}
               onClose={() => setEditor(null)}
               onSave={saveBlock}
+              onDelete={deleteLesson}
             />
           ) : (
           <>

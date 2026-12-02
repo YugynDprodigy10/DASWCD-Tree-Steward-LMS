@@ -102,7 +102,9 @@ export function createAuthTestContext(prefix) {
       headers,
       body: body && JSON.stringify(body),
     });
-    return { status: response.status, body: await response.json() };
+    // 204 responses (e.g. deleting a lesson) have no body, so only parse when there is one
+    const text = await response.text();
+    return { status: response.status, body: text ? JSON.parse(text) : null };
   }
 
   async function setup({ localTestAccount = false } = {}) {
@@ -164,6 +166,12 @@ export function createAuthTestContext(prefix) {
       );
       await pool.query(
         "DELETE FROM quizQuestions WHERE modulePageID IN (SELECT modulePageID FROM modulePages WHERE moduleID = $1)",
+        [moduleId],
+      );
+      // lesson rows point at modulePages now, so they go before the pages
+      await pool.query("DELETE FROM lessonFiles WHERE moduleID = $1", [moduleId]);
+      await pool.query(
+        "DELETE FROM moduleLessons WHERE lessonID IN (SELECT modulePageID FROM modulePages WHERE moduleID = $1)",
         [moduleId],
       );
       await pool.query("DELETE FROM modulePages WHERE moduleID = $1", [moduleId]);

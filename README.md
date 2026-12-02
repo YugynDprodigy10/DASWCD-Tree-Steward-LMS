@@ -180,7 +180,7 @@ The people, module, and progress preview workflows use in-memory sample data and
 
 ### Student and instructor preview
 
-Choose **Test student** or **Test instructor** on the login screen to use the seeded database accounts; no password or Auth0 account is needed when local test login is enabled. These requests use the real local LMS rows and quiz API, while the announcement and learning-material cards remain sample content.
+Choose **Test student** or **Test instructor** on the login screen to use the seeded database accounts; no password or Auth0 account is needed when local test login is enabled. These requests use the real local LMS rows, quiz API, and S3 implementation for uploaded learning materials.
 
 - As the test instructor, add a block in Week 2. Leave **Visible in student demo** unchecked to create a draft.
 - Select **Preview as student** to confirm that drafts and editing controls disappear. Use **Exit preview** to return.
@@ -202,7 +202,7 @@ npm run preview
 - `build`: creates the deployable site in `frontend/dist`.
 - `preview`: serves the production build locally; open its printed URL.
 
-Use `npm ci` after cloning or pulling lockfile changes. Use `npm install <package>` only when intentionally adding a dependency, and commit both package files. To run every automated check the way CI does, run `./test.sh` from the repository root (see "Running the tests" above). To run them individually: `npm test` in `frontend`, or `npm test` in `backend` with the database running and migrations applied. Backend authentication and invitation tests are in `backend/test/auth.test.js`, quiz tests in `backend/test/quizzes.test.js`, and gradebook tests in `backend/test/gradebook.test.js`. They share the Auth0 and database fixtures in `backend/test-support/authTestContext.js`.
+Use `npm ci` after cloning or pulling lockfile changes. Use `npm install <package>` only when intentionally adding a dependency, and commit both package files. To run every automated check the way CI does, run `./test.sh` from the repository root (see "Running the tests" above). To run them individually: `npm test` in `frontend`, or `npm test` in `backend` with the database running and migrations applied. Backend authentication and invitation tests are in `backend/test/auth.test.js`, quiz tests in `backend/test/quizzes.test.js`, gradebook tests in `backend/test/gradebook.test.js`, and the lesson tests in `backend/test/lessons.test.js`, which cover lessons, uploads, and cleanup with S3 mocked so no AWS keys are needed. They share the Auth0 and database fixtures in `backend/test-support/authTestContext.js`.
 
 ## Repository layout
 
@@ -261,7 +261,6 @@ After merging main, both migrations and the seed queries ran successfully on an 
 
 See [the frontend handoff](docs/frontend-navigation-handoff.md) for same-tab quizzes,
 URL navigation, draft recovery, and PDF/video material storage.
-Run `npm test` in `frontend` for the frontend checks. Real session restoration and shared uploads still need the documented backend work.
-Demo files and quizzes persist in this browser; real shared uploads are disabled
-until `VITE_MATERIALS_API_ENABLED=true` is configured against an implemented API.
+Run `npm test` in `frontend` for the frontend checks. Real session restoration still needs the documented backend work.
+Lessons are made of text, PDF and video sections, are saved through the lessons API, store files in S3, and are documented in [S3 setup](docs/s3-setup.md).
 

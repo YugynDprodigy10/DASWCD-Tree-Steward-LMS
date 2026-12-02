@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readRoute, routeSearch } from '../src/navigation/route.js';
 import { formatScore } from '../src/quiz/policy.js';
-import { fileError, MAX_FILE_BYTES, saveMaterial } from '../src/materials/service.js';
+import { fileError, MAX_PDF_BYTES, MAX_VIDEO_BYTES, saveMaterial } from '../src/materials/service.js';
 import { apiRequest } from '../src/api/client.js';
 import { demoQuizzes, demoSave, submitDemoAttempt } from '../src/quiz/service.js';
 import { initialLessonContent, lessonSummary, plainTextHtml, sanitizeLessonHtml, storedLessonContent } from '../src/materials/content.js';
@@ -20,9 +20,18 @@ test('scores are shown as points and a percentage', () => {
 });
 
 test('file validation rejects empty, unsupported, and oversized files', async () => {
-  assert.equal(fileError({ type: 'application/pdf', size: MAX_FILE_BYTES }), '');
+  // pdfs and videos have different limits (100 MB and 500 MB)
+  assert.equal(fileError({ type: 'application/pdf', size: MAX_PDF_BYTES }), '');
+  assert.equal(fileError({ type: 'video/mp4', size: MAX_VIDEO_BYTES }), '');
   assert.equal(fileError({ type: 'video/webm', size: 10 }), '');
-  for (const file of [null, { type: 'text/html', size: 10 }, { type: 'video/mp4', size: 0 }, { type: 'application/pdf', size: MAX_FILE_BYTES + 1 }]) {
+  for (const file of [
+    null,
+    { type: 'text/html', size: 10 },
+    { type: 'video/mp4', size: 0 },
+    { type: 'application/pdf', size: MAX_PDF_BYTES + 1 },
+    { type: 'application/pdf', size: 200 * 1024 * 1024 }, // a pdf doesn't get the video limit
+    { type: 'video/mp4', size: MAX_VIDEO_BYTES + 1 },
+  ]) {
     assert.ok(fileError(file));
   }
   await assert.rejects(saveMaterial({ id: 1 }, 2, {}, null, () => {}), /not connected/);
