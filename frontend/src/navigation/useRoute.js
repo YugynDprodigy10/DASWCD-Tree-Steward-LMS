@@ -11,10 +11,13 @@ function subscribe(listener) {
 }
 
 // Pass the module list, or "pending" while it is still loading.
-export function useRoute(modules) {
+// preferredModuleId: where to start when the address doesn't name a module
+// (an instructor's first module); otherwise the first module in the list
+export function useRoute(modules, preferredModuleId) {
   const search = useSyncExternalStore(subscribe, () => window.location.search);
   setAvailableModuleIds(
     modules === "pending" ? "pending" : modules?.map((module) => module.id) ?? null,
+    preferredModuleId,
   );
   return readRoute(search);
 }

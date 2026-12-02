@@ -14,8 +14,9 @@ test("announcements are written, kept as drafts, published, edited and deleted",
   await signIn(page, "instructor");
   await openModule(page, module.title);
 
-  // a draft announcement, written in the form
+  // a draft announcement, written in the form; the Create page only offers what exists
   await openPage(page, "Create");
+  await expect(page.locator(".create-card h2")).toHaveText(["Announcement", "Learning material", "Quiz"]);
   await page.locator(".create-card", { hasText: "Announcement" }).click();
   const dialog = page.getByRole("dialog", { name: "New announcement" });
   await dialog.getByLabel("Title").fill("Workday moved to Sunday");
@@ -98,4 +99,34 @@ test("a draft quiz is hidden from students, edited, and deleted", async ({ page,
   // deleting returns to the module
   await expect(page.getByRole("status").filter({ hasText: "Deleted the quiz “Leaf shapes”." })).toBeVisible();
   await expect(cards(page).filter({ hasText: "Leaf shapes" })).toHaveCount(0);
+});
+
+test("on a module they don't teach, instructors are told which modules they do teach", async ({ page }) => {
+  await signIn(page, "instructor");
+  await openModule(page, "Welcome to tree stewardship"); // Week 1, which the test instructor doesn't teach
+  const note = page.locator(".notice").filter({ hasText: "This module is read-only." });
+  await expect(note).toContainText("You teach Weeks 2,"); // Week 2, plus the modules other tests created
+  await note.getByRole("button", { name: /^Open Week 2 →$|^Open my module →$/ }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Tree identification"); // Week 2
+  await expect(page.locator(".notice").filter({ hasText: "This module is read-only." })).toHaveCount(0);
+});
+
+test("signed-in instructors don't see the demo note in the lesson editor", async ({ page, freshModule }) => {
+  const module = await freshModule("Lesson note");
+  await signIn(page, "instructor");
+  await openModule(page, module.title);
+  await openPage(page, "Create");
+  await page.locator(".create-card", { hasText: "Learning material" }).click();
+  await expect(page.getByLabel("Lesson title")).toBeVisible();
+  await expect(page.getByText("In this demo, lessons are saved in this browser only.")).toHaveCount(0);
+});
+
+test("students start in Week 1; instructors start in the first module they teach", async ({ page }) => {
+  await signIn(page, "student");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Welcome to tree stewardship"); // Week 1
+  await signOut(page);
+  await signIn(page, "instructor");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Tree identification"); // Week 2, which they teach
+  await expect(page.locator(".notice").filter({ hasText: "This module is read-only." })).toHaveCount(0);
+  await expect(page.getByText("Rooted in community")).toHaveCount(0); // no footer slogan for signed-in users
 });

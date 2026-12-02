@@ -27,6 +27,7 @@ import { useStudentActivity } from "./activity/useStudentActivity.js";
 import { useCompletions } from "./course/useCompletions.js";
 import { movePage } from "./course/pages.js";
 import { lessonParts, splitByCompletion, swapOrders } from "./course/completion.js";
+import { readOnlyNotice } from "./course/assignment.js";
 
 function restoredDemoRole() {
   try {
@@ -222,7 +223,11 @@ function CourseApp({ auth0, testLoginEnabled }) {
   // A signed-in person with no modules to open (none released, none assigned,
   // or the list failed to load) sees a clear message instead of an empty page.
   const notOpen = courseNotOpen({ signedIn: Boolean(user), ready: modulesReady, moduleCount: modules.length });
-  const route = useRoute(modulesReady ? modules : "pending");
+  // instructors start in the first module they teach; everyone else in the first module
+  const startingModule = role !== "instructor" || user?.roles?.includes("administrator")
+    ? undefined
+    : user ? modules.find((item) => item.assigned)?.id : 2;
+  const route = useRoute(modulesReady ? modules : "pending", startingModule);
   const { moduleId } = route;
   const preview = role === "instructor" && route.preview;
   const page =
@@ -301,6 +306,7 @@ function CourseApp({ auth0, testLoginEnabled }) {
   // this too); the demo keeps its sample Week 2 module.
   const canEdit = isInstructor &&
     (user ? managesEveryModule || Boolean(currentModule?.assigned) : moduleId === 2);
+  const readOnly = readOnlyNotice(modules, { demo: !user });
   const previousModule = moduleIndex > 0 ? modules[moduleIndex - 1] : null;
   const nextModule =
     moduleIndex >= 0 && moduleIndex < modules.length - 1
@@ -919,15 +925,17 @@ function CourseApp({ auth0, testLoginEnabled }) {
             !canEdit &&
             (page === "Home" || page === "Create") && (
               <div className="notice">
-                This module is read-only. You are assigned to Week 2.{" "}
-                <button
-                  className="text-button"
-                  onClick={() => {
-                    setModuleId(2);
-                  }}
-                >
-                  Open my module →
-                </button>
+                {readOnly.text}{" "}
+                {readOnly.target && (
+                  <button
+                    className="text-button"
+                    onClick={() => {
+                      setModuleId(readOnly.target);
+                    }}
+                  >
+                    {readOnly.action}
+                  </button>
+                )}
               </div>
             )}
           {message && (
@@ -1037,14 +1045,11 @@ function CourseApp({ auth0, testLoginEnabled }) {
             <section className="create-grid" aria-label="Choose what to create">
               {[
                 ["Announcement", "Share an update"],
-                ["Learning material", "Upload a PDF or video"],
+                ["Learning material", "Text, PDFs and videos"],
                 ["Quiz", "Multiple-choice questions"],
-                ["Final exam", "End-of-course exam"],
               ].map(([type, summary]) => {
                 const ready =
-                  type === "Quiz"
-                    ? canEditQuiz
-                    : type !== "Final exam" && canEdit;
+                  type === "Quiz" ? canEditQuiz : canEdit;
                 return (
                   <button
                     className="create-card simple"
@@ -1133,15 +1138,14 @@ function CourseApp({ auth0, testLoginEnabled }) {
               <Gradebook user={user} role="student" />
             </>
           )}
-          <footer className="workspace-footer">
-            <span>Steward Tree · Rooted in community.</span>
-            {!user && (
+          {!user && (
+            <footer className="workspace-footer">
               <span>
                 Sample announcements reset on refresh; demo files stay in this
                 browser
               </span>
-            )}
-          </footer>
+            </footer>
+          )}
           </>
           )}
           </>

@@ -375,11 +375,14 @@ export default function LessonEditor({ block, user, onSave, onClose, onDelete })
         </p>
       )}
 
-      <p className="lesson-help">
-        {unavailable
-          ? "Shared file uploads are disabled for this deployment."
-          : "In this demo, lessons are saved in this browser only."}
-      </p>
+      {/* signed-in lessons are saved to the course for everyone, so no note is needed */}
+      {(unavailable || !user) && (
+        <p className="lesson-help">
+          {unavailable
+            ? "Shared file uploads are disabled for this deployment."
+            : "In this demo, lessons are saved in this browser only."}
+        </p>
+      )}
 
       <div className="lesson-save-bar">
         {busy && (

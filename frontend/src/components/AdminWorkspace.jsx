@@ -883,10 +883,11 @@ export default function AdminWorkspace({ brand, user, onExit, onOpenCourse }) {
             </section>
           )}
           {page === "Analytics" && <StudentAnalytics user={user} />}
-          <footer className="workspace-footer">
-            <span>Steward Tree · Rooted in community.</span>
-            <span>Single-class administrator prototype</span>
-          </footer>
+          {!user && (
+            <footer className="workspace-footer">
+              <span>Single-class administrator prototype</span>
+            </footer>
+          )}
         </main>
       </div>
       {dialog && ["invite", "add", "email", "access"].includes(dialog.mode) && (

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readRoute, routeSearch } from '../src/navigation/route.js';
+import { readRoute, routeSearch, setAvailableModuleIds } from '../src/navigation/route.js';
 import { formatScore } from '../src/quiz/policy.js';
 import { fileError, MAX_PDF_BYTES, MAX_VIDEO_BYTES, saveMaterial } from '../src/materials/service.js';
 import { apiRequest } from '../src/api/client.js';
@@ -10,7 +10,7 @@ import { initialLessonContent, lessonSummary, plainTextHtml, sanitizeLessonHtml,
 test('URLs preserve module, quiz, builder and preview; invalid routes get safe defaults', () => {
   const route = { moduleId: 4, page: 'Quizzes', quizId: 'quiz/one', builderId: '12', preview: true };
   assert.deepEqual(readRoute(routeSearch(route)), route);
-  assert.equal(readRoute('?module=999&page=Anything').moduleId, 2);
+  assert.equal(readRoute('?module=999&page=Anything').moduleId, 1, 'unknown modules open the first module');
   assert.equal(readRoute('?module=2.5&page=Anything').page, 'Home');
 });
 
@@ -105,7 +105,7 @@ test('links to modules beyond the sample list survive while the module list load
     assert.equal(readRoute('?module=15&page=Home').moduleId, 15);
     setAvailableModuleIds([1, 15]);
     assert.equal(readRoute('?module=15&page=Home').moduleId, 15);
-    assert.equal(readRoute('?module=3&page=Home').moduleId, 2, 'a module not in the list falls back');
+    assert.equal(readRoute('?module=3&page=Home').moduleId, 1, 'a module not in the list falls back to the first module');
   } finally {
     setAvailableModuleIds(null);
   }
@@ -130,4 +130,23 @@ test('admin progress counts finished modules and averages module grades', async 
   assert.deepEqual([al.name, al.enrolled, al.completed, al.average], ['Al', 2, 0, null]);
   assert.deepEqual([bea.name, bea.enrolled, bea.completed, bea.average], ['Bea', 2, 2, 87.5]);
   assert.equal(moduleComplete(modules[2], modules[2].students[0]), false, 'no quizzes is not complete');
+});
+
+test('with no module in the address, people start at the first module they can open', () => {
+  try {
+    setAvailableModuleIds(null);
+    assert.equal(readRoute('').moduleId, 1, 'demo: Week 1');
+    setAvailableModuleIds(null, 2);
+    assert.equal(readRoute('').moduleId, 2, 'demo instructor: their sample Week 2');
+    setAvailableModuleIds([3, 4, 6]);
+    assert.equal(readRoute('').moduleId, 3, 'Week 1 hidden: the first module they can see');
+    assert.equal(readRoute('?module=1').moduleId, 3, 'a module they cannot open falls back the same way');
+    setAvailableModuleIds([1, 4, 6], 4);
+    assert.equal(readRoute('').moduleId, 4, 'an instructor starts in the module they teach');
+    assert.equal(readRoute('?module=6').moduleId, 6, 'the address still wins');
+    setAvailableModuleIds([1, 4], 9);
+    assert.equal(readRoute('').moduleId, 1, 'a preferred module they cannot open is ignored');
+  } finally {
+    setAvailableModuleIds(null);
+  }
 });
