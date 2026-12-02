@@ -80,11 +80,12 @@ function TextSection({ item, autoFocus, onChange }) {
   );
 }
 
-function AddBar({ label, onAddText, onAddPdf }) {
+function AddBar({ label, onAddText, onAddPdf, onAddVideo = () => {} }) {
   return (
     <div className="lesson-add-bar" role="group" aria-label={label}>
       <button type="button" className="secondary" onClick={onAddText}>+ Add text</button>
       <button type="button" className="secondary" onClick={onAddPdf}>+ Add PDF</button>
+      <button type="button" className="secondary" onClick={onAddVideo}>+ Add video</button>
     </div>
   );
 }
@@ -100,20 +101,17 @@ export default function LessonEditor({ block, user, onSave, onClose }) {
     return existing.length ? existing : [newText()];
   });
   const [focusId, setFocusId] = useState(null);
-  const [file, setFile] = useState(null);
-  const [transcript, setTranscript] = useState(block?.transcript || "");
   const [removed, setRemoved] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(null);
   const [preview, setPreview] = useState(false);
   const fileInput = useRef(null);
+  const videoInput = useRef(null);
   const insertAfter = useRef(null);
   const heading = useRef(null);
 
   const existingResource = block?.resource || null;
-  const legacyVideo =
-    content.some((item) => item.type === "video") || existingResource?.kind === "video";
   const unavailable = Boolean(user) && !materialsApiEnabled;
   const wasPublished = Boolean(block?.published);
 
@@ -140,6 +138,21 @@ export default function LessonEditor({ block, user, onSave, onClose }) {
   function choosePdf(afterId) {
     insertAfter.current = afterId;
     fileInput.current?.click();
+  }
+
+  function chooseVideo(afterId) {
+    insertAfter.current = afterId;
+    videoInput.current?.click();
+  }
+
+  function addVideo(file) {
+    if (!file) return;
+    const error = fileError(file);
+    if (error) return setError(error);
+    if (!file.type.startsWith("video/")) return setError("Choose an MP4 or WebM video.");
+    const item = { id: crypto.randomUUID(), type: "video", name: file.name, file, transcript: "" };
+    insertItems(insertAfter.current, [item]);
+    setError("");
   }
 
   function addPdfs(files) {
@@ -185,13 +198,8 @@ export default function LessonEditor({ block, user, onSave, onClose }) {
     const hasText = content.some(
       (item) => item.type === "text" && item.html.replace(/<[^>]*>/g, "").trim(),
     );
-    const hasPdf = content.some((item) => item.type === "pdf");
-    if (legacyVideo) {
-      if (file && fileError(file)) return setError(fileError(file));
-      if (!transcript.trim()) return setError("Add the video transcript before saving.");
-    } else if (!hasText && !hasPdf) {
-      return setError("Add some lesson text or a PDF before saving.");
-    }
+    const hasMedia = content.some((item) => item.type === "pdf" || item.type === "video");
+    if (!hasText && !hasMedia) return setError("Add some lesson text, a PDF, or a video before saving.");
     setBusy(true);
     try {
       await onSave(
@@ -201,11 +209,10 @@ export default function LessonEditor({ block, user, onSave, onClose }) {
           title: title.trim(),
           description: lessonSummary(content) || block?.description || "",
           published,
-          transcript: legacyVideo ? transcript.trim() : "",
           resource: existingResource,
           content,
         },
-        legacyVideo ? file : null,
+        null,
         setProgress,
       );
     } catch (failure) {
@@ -222,7 +229,7 @@ export default function LessonEditor({ block, user, onSave, onClose }) {
         <h1 id="lesson-page-title" ref={heading} tabIndex={-1}>
           {title || "Untitled lesson"}
         </h1>
-        <LessonContent content={content} fallbackResource={existingResource} fallbackTranscript={transcript} />
+        <LessonContent content={content} fallbackResource={existingResource} />
         <div className="lesson-save-bar">
           <button type="button" className="primary" onClick={() => setPreview(false)}>
             Back to editing
@@ -241,8 +248,7 @@ export default function LessonEditor({ block, user, onSave, onClose }) {
         {isNew ? "New learning material" : "Edit learning material"}
       </h1>
       <p className="lesson-help">
-        Write your lesson below. Use the buttons between sections to add more text or a PDF exactly where students
-        should read it.
+        Write your lesson below. Use the buttons between sections to place text, PDFs, and videos in the order students should see them.
       </p>
 
       <label className="lesson-title-label" htmlFor="lesson-title">Lesson title</label>
@@ -253,6 +259,18 @@ export default function LessonEditor({ block, user, onSave, onClose }) {
         onChange={(event) => setTitle(event.target.value)}
         maxLength={150}
         disabled={busy}
+      />
+
+      <input
+        ref={videoInput}
+        className="visually-hidden"
+        type="file"
+        accept="video/mp4,video/webm,.mp4,.webm"
+        aria-label="Choose a video"
+        onChange={(event) => {
+          addVideo(event.target.files?.[0]);
+          event.target.value = "";
+        }}
       />
 
       <input
@@ -270,14 +288,19 @@ export default function LessonEditor({ block, user, onSave, onClose }) {
 
       <fieldset className="lesson-sections" disabled={busy}>
         <legend className="visually-hidden">Lesson sections, in the order students will see them</legend>
-        <AddBar label="Add at the beginning" onAddText={() => addText("start")} onAddPdf={() => choosePdf("start")} />
+        <AddBar
+          label="Add at the beginning"
+          onAddText={() => addText("start")}
+          onAddPdf={() => choosePdf("start")}
+          onAddVideo={() => chooseVideo("start")}
+        />
         {content.map((item, index) => (
           <div key={item.id} className="lesson-section-wrap">
             <div className="lesson-editor-item">
               <div className="lesson-item-actions">
                 <span>
                   Section {index + 1}:{" "}
-                  {item.type === "text" ? "Text" : item.type === "video" ? "Video" : `PDF – ${item.name || "Document"}`}
+              {item.type === "text" ? "Text" : item.type === "video" ? `Video – ${item.name || "Video"}` : `PDF – ${item.name || "Document"}`}
                 </span>
                 <button type="button" className="text-button" disabled={index === 0} onClick={() => move(index, -1)}>
                   Move up
@@ -303,13 +326,27 @@ export default function LessonEditor({ block, user, onSave, onClose }) {
                   }
                 />
               ) : (
-                <LessonContent content={[item]} />
+                <>
+                  <LessonContent content={[item]} />
+                  {item.type === "video" && (
+                    <label>
+                      Video transcript (optional)
+                      <textarea
+                        rows={4}
+                        maxLength={100000}
+                        value={item.transcript || ""}
+                        onChange={(event) => setContent((current) => current.map((entry) => entry.id === item.id ? { ...entry, transcript: event.target.value } : entry))}
+                      />
+                    </label>
+                  )}
+                </>
               )}
             </div>
             <AddBar
               label={`Add after section ${index + 1}`}
               onAddText={() => addText(item.id)}
               onAddPdf={() => choosePdf(item.id)}
+              onAddVideo={() => chooseVideo(item.id)}
             />
           </div>
         ))}
@@ -324,23 +361,9 @@ export default function LessonEditor({ block, user, onSave, onClose }) {
         </p>
       )}
 
-      {legacyVideo && (
-        <div className="lesson-legacy-video">
-          <label htmlFor="legacy-video">Replace the video (optional)</label>
-          <input
-            id="legacy-video"
-            type="file"
-            accept="video/mp4,video/webm"
-            onChange={(event) => setFile(event.target.files[0] || null)}
-          />
-          <label htmlFor="video-transcript">Video transcript</label>
-          <textarea id="video-transcript" rows={4} value={transcript} onChange={(event) => setTranscript(event.target.value)} />
-        </div>
-      )}
-
       <p className="lesson-help">
         {unavailable
-          ? "Saving lessons for signed-in accounts will be available once file storage is connected."
+          ? "Shared file uploads are disabled for this deployment."
           : "In this demo, lessons are saved in this browser only."}
       </p>
 

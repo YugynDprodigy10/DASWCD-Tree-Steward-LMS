@@ -22,10 +22,19 @@ export default function LessonContent({ content = [], fallbackResource, fallback
   if (!items.length) return <p className="notice">Your instructor has not added lesson content yet.</p>;
   return <div className="lesson-content">{items.map((item, index) => {
     if (item.type === "text") return <div className="lesson-text" key={item.id || index} dangerouslySetInnerHTML={{ __html: sanitizeLessonHtml(item.html) }} />;
-    if (item.type === "video") return <div className="lesson-video" key={item.id || index}>
-      <video controls preload="metadata" aria-label="Lesson video" src={item.url || item.resource?.url} />
-      {item.transcript && <><h3>Transcript</h3><p className="detail-copy">{item.transcript}</p></>}
-    </div>;
+    if (item.type === "video") return <VideoSection item={item} key={item.id || index} />;
     return <InlinePdf key={item.id || index} item={item} />;
   })}</div>;
+}
+
+function VideoSection({ item }) {
+  const url = useMemo(() => item.file ? URL.createObjectURL(item.file) : item.url || item.resource?.url || "", [item.file, item.url, item.resource?.url]);
+  useEffect(() => {
+    if (!item.file || !url) return undefined;
+    return () => URL.revokeObjectURL(url);
+  }, [item.file, url]);
+  return <div className="lesson-video">
+    {url ? <video controls preload="metadata" aria-label="Lesson video" src={url} /> : <p className="notice">Video preview is unavailable.</p>}
+    {item.transcript && <><h3>Transcript</h3><p className="detail-copy">{item.transcript}</p></>}
+  </div>;
 }

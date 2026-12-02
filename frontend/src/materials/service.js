@@ -77,12 +77,12 @@ async function toLessonBlocks(user, moduleId, values, file, onProgress) {
       blocks.push({ type: "pdf", fileId });
     } else if (item.type === "video") {
       let fileId;
-      if (file){
-        fileId = await uploadFile(user, moduleId, file, onProgress);
+      if (item.file){
+        fileId = await uploadFile(user, moduleId, item.file, onProgress);
       } else {
         fileId = item.fileId;
       }
-      blocks.push({ type: "video", fileId, transcript: values.transacript });
+      blocks.push({ type: "video", fileId, transcript: item.transcript });
     }
   }
   return blocks;
