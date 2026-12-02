@@ -188,6 +188,12 @@ Choose **Test student** or **Test instructor** on the login screen to use the se
 - On a phone, navigation moves to the bottom; student preview remains available above the module heading.
 - If a signed-in student has no visible modules (for example, every module is hidden from students), Home shows **Your course hasn’t opened yet** with a **Check again** button instead of an empty page; **My progress** still works. Instructors with no assigned modules and administrators with no active modules see their own version of this screen. If the module list fails to load, every page shows **We couldn’t load your course** with **Try again**, and no sample modules are shown.
 
+### Ordering content and marking it complete
+
+- Instructors (and administrators) use **↑ Move up** and **↓ Move down** on each lesson, quiz, or announcement card to set the order students see. The order is saved for everyone.
+- Students use **✓ Mark complete** on a lesson or announcement (on its card or in its details) when they've finished it. Finished items leave Home and move to the **Completed** page, where **Mark as not complete** puts them back. Quizzes move to Completed automatically once taken. Completion is saved in the database, so it follows the student to any device.
+- Signed-in accounts only see real course content. The sample cards and the "sample announcements" note appear only in the demo views.
+
 ### Light and dark mode
 
 The **Dark mode** button in the page header (and on the sign-in page) switches themes. The choice is remembered in that browser; until someone chooses, the site follows the device's light/dark setting. All colors are variables in `frontend/src/theme.css`, with a light and a dark value each. Use those variables (or add a new pair there) instead of writing a color directly in a stylesheet, so new screens work in both themes.

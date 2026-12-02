@@ -6,6 +6,7 @@ export const pages = [
   "Gradebook",
   "Analytics",
   "My progress",
+  "Completed",
 ];
 
 // null: the demo's 12 sample modules. "pending": a signed-in user's module

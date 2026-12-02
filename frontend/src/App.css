@@ -461,6 +461,27 @@
   flex-direction: column;
   gap: 17px;
 }
+/* Move up/down and Mark complete, in the card's top row (left of Edit) */
+.card-actions {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 14px;
+  font-size: 11px;
+}
+.card-actions .text-button {
+  min-height: 30px;
+  padding: 3px;
+}
+.card-actions .secondary {
+  padding: 5px 11px;
+  font-size: 12px;
+}
+.card-actions + .edit-button {
+  margin-left: 0;
+}
 .content-card {
   border: 1px solid var(--line-dfe3d7);
   border-radius: 10px;
