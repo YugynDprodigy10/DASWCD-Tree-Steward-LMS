@@ -9,6 +9,7 @@ import QuizRunner from "./quiz/QuizRunner";
 import { initialBlocks } from "./data/course";
 import { useCourseModules } from "./course/useCourseModules.js";
 import "./App.css";
+import ThemeToggle from "./components/ThemeToggle.jsx";
 import ApiStatus from "./components/ApiStatus";
 import AdminWorkspace from "./components/AdminWorkspace";
 import { useMaterials } from "./materials/useMaterials.js";
@@ -96,7 +97,10 @@ function Login({ onTestLogin, testLoginEnabled, auth0, message, isResolving, onD
       </a>
       <header>
         <Brand />
-        <span className="subtle">Tree Steward Program</span>
+        <div className="login-header-actions">
+          <span className="subtle">Tree Steward Program</span>
+          <ThemeToggle />
+        </div>
       </header>
       <main className="login-grid">
         <section className="login-story">
@@ -632,6 +636,7 @@ const navItems = isInstructor
               </>
             )}
             <span className="demo-badge">{user ? "Signed in" : "Demo workspace"}</span>
+            <ThemeToggle />
             <button className="text-button mobile-signout" onClick={leaveDemo}>
               Sign out
             </button>

@@ -1,7 +1,9 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Auth0Provider } from '@auth0/auth0-react'
+import './theme.css'
 import './index.css'
+import { setUpTheme } from './theme.js'
 import App from './App.jsx'
 import Auth0App from './Auth0App.jsx'
 
@@ -10,6 +12,8 @@ const auth0ClientId = import.meta.env.VITE_AUTH0_CLIENT_ID
 const auth0Audience = import.meta.env.VITE_AUTH0_AUDIENCE
 const auth0Configured = Boolean(auth0Domain && auth0ClientId && auth0Audience)
 const testLoginEnabled = import.meta.env.VITE_ENABLE_TEST_LOGIN === 'true'
+
+setUpTheme()
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

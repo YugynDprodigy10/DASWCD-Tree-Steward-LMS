@@ -1,7 +1,7 @@
 :root {
   font-family: "Segoe UI", Arial, sans-serif;
-  color: #293f35;
-  background: #f6f7f2;
+  color: var(--fg-293f35);
+  background: var(--bg-f6f7f2);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -40,7 +40,7 @@ a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 3px solid #af6d27;
+  outline: 3px solid var(--fg-af6d27);
   outline-offset: 3px;
 }
 h1,
@@ -65,11 +65,11 @@ input,
 select,
 textarea {
   width: 100%;
-  border: 1px solid #d7dcd0;
-  background: #fff;
+  border: 1px solid var(--line-d7dcd0);
+  background: var(--bg-ffffff);
   border-radius: 7px;
   padding: 12px;
-  color: #293f35;
+  color: var(--fg-293f35);
   min-height: 46px;
 }
 textarea {
@@ -85,8 +85,8 @@ button {
   min-height: 44px;
 }
 ::selection {
-  background: #dce8d0;
+  background: var(--bg-dce8d0);
 }
 
-video:focus-visible, [tabindex]:focus-visible { outline: 3px solid #815019; outline-offset: 3px; }
+video:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--fg-815019); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; } }
