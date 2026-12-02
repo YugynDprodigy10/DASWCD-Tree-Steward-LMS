@@ -4,7 +4,7 @@ This repository can now be built as one Netlify project: Vite serves the fronten
 
 ## What this deployment will include
 
-- The React/Vite site and current Express routes, including Auth0-backed login, invitations, quizzes, and gradebook routes.
+- The React/Vite site and current Express routes, including Auth0-backed login, invitations, quizzes, lessons, file uploads, and gradebook routes.
 - Netlify Database migrations from `netlify/database/migrations/`.
 - Git-based deploy previews for pull requests and production deploys from `main`, after the project is connected to GitHub.
 

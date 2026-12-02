@@ -258,6 +258,6 @@ After merging main, both migrations and the seed queries ran successfully on an 
 
 See [the frontend handoff](docs/frontend-navigation-handoff.md) for same-tab quizzes,
 URL navigation, draft recovery, and PDF/video material storage.
-Run `npm test` in `frontend` for the frontend checks. Real session restoration and shared uploads still need the documented backend work.
+Run `npm test` in `frontend` for the frontend checks. Real session restoration still needs the documented backend work.
 Lessons are made of text, PDF and video sections, are saved through the lessons API, store files in S3, and are documented in [S3 setup](docs/s3-setup.md).
 
