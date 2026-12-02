@@ -6,6 +6,7 @@ import AdminModules from "./AdminModules";
 import StudentAnalytics from "../activity/StudentAnalytics.jsx";
 import { adminRequest } from "../admin/service";
 import "./AdminWorkspace.css";
+import ThemeToggle from "./ThemeToggle.jsx";
 
 import { initialPeople, initialInvitations } from "../data/admin";
 import AdminProgress from "../gradebook/AdminProgress.jsx";
@@ -463,6 +464,7 @@ export default function AdminWorkspace({ brand, user, onExit, onOpenCourse }) {
           </span>
           <div className="topbar-actions">
             <span className="demo-badge">{user ? "Admin workspace" : "Admin demo"}</span>
+            <ThemeToggle />
             {onOpenCourse && (
               <button className="secondary" onClick={onOpenCourse}>
                 Open course as instructor

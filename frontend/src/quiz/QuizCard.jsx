@@ -1,7 +1,7 @@
 import { formatScore } from "./policy.js";
 
 // One quiz in a module's content list, styled like the other content cards.
-export default function QuizCard({ quiz, instructor, onOpen }) {
+export default function QuizCard({ quiz, instructor, onOpen, actions = null }) {
   const count = quiz.questionCount ?? quiz.questions?.length ?? 0;
   const points =
     quiz.totalPoints ??
@@ -15,6 +15,7 @@ export default function QuizCard({ quiz, instructor, onOpen }) {
         {instructor && !quiz.published && (
           <span className="draft-tag">Draft · Hidden from students</span>
         )}
+        {actions}
       </div>
       <h2>
         <button className="card-title" onClick={action}>

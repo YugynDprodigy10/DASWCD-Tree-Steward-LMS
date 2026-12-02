@@ -9,6 +9,7 @@ import QuizRunner from "./quiz/QuizRunner";
 import { initialBlocks } from "./data/course";
 import { useCourseModules } from "./course/useCourseModules.js";
 import "./App.css";
+import ThemeToggle from "./components/ThemeToggle.jsx";
 import ApiStatus from "./components/ApiStatus";
 import AdminWorkspace from "./components/AdminWorkspace";
 import { useMaterials } from "./materials/useMaterials.js";
@@ -23,6 +24,9 @@ import { courseNotOpen, showCourseNotOpen } from "./course/notOpen.js";
 import { useAnnouncements } from "./announcements/useAnnouncements.js";
 import StudentAnalytics from "./activity/StudentAnalytics.jsx";
 import { useStudentActivity } from "./activity/useStudentActivity.js";
+import { useCompletions } from "./course/useCompletions.js";
+import { movePage } from "./course/pages.js";
+import { lessonParts, splitByCompletion, swapOrders } from "./course/completion.js";
 
 function restoredDemoRole() {
   try {
@@ -96,7 +100,10 @@ function Login({ onTestLogin, testLoginEnabled, auth0, message, isResolving, onD
       </a>
       <header>
         <Brand />
-        <span className="subtle">Tree Steward Program</span>
+        <div className="login-header-actions">
+          <span className="subtle">Tree Steward Program</span>
+          <ThemeToggle />
+        </div>
       </header>
       <main className="login-grid">
         <section className="login-story">
@@ -219,7 +226,7 @@ function CourseApp({ auth0, testLoginEnabled }) {
   const { moduleId } = route;
   const preview = role === "instructor" && route.preview;
   const page =
-    role === "student" && !["Home", "My progress"].includes(route.page)
+    role === "student" && !["Home", "My progress", "Completed"].includes(route.page)
       ? "Home"
       : route.page;
   const notOpenScreen = showCourseNotOpen({ notOpen, page, error: modulesError });
@@ -230,7 +237,9 @@ function CourseApp({ auth0, testLoginEnabled }) {
   const [blocks, setBlocks] = useState(initialBlocks);
   const [editor, setEditor] = useState(null);
   const [detail, setDetail] = useState(null);
-  const [read, setRead] = useState([]);
+  // new positions from Move up/down, by page id, until the lists reload with them
+  const [orderChanges, setOrderChanges] = useState({ moduleId: null, orders: {} });
+  const [pendingItem, setPendingItem] = useState(null);
   const [message, setMessage] = useState("");
   const quizToOpen = route.builderId;
   const setQuizToOpen = (builderId) => navigateRoute({ builderId }, true);
@@ -271,7 +280,7 @@ function CourseApp({ auth0, testLoginEnabled }) {
     user,
     moduleId,
     isInstructor,
-    Boolean(role) && page === "Home" && !route.quizId,
+    Boolean(role) && (page === "Home" || page === "Completed") && !route.quizId,
   );
   useStudentActivity({
     user,
@@ -307,11 +316,8 @@ function CourseApp({ auth0, testLoginEnabled }) {
   }, [modulesReady, moduleIndex, firstVisibleModuleId]);
   const materialIds = new Set(materials.items.map((item) => item.id));
   const shownBlocks = [
-    ...blocks.filter(
-      (item) =>
-        !materialIds.has(item.id) &&
-        !(user && item.type === "Announcement"),
-    ),
+    // the sample cards are only for the demo; signed-in users see what's in the database
+    ...(user ? [] : blocks.filter((item) => !materialIds.has(item.id))),
     ...announcements.items,
     ...materials.items,
   ].filter(
@@ -324,20 +330,65 @@ function CourseApp({ auth0, testLoginEnabled }) {
   // Content cards and quizzes share one list, sorted by their position in the
   // module (modulePageOrder in the database). Sample cards have no position yet,
   // so they come first.
+  const changedOrders = orderChanges.moduleId === moduleId ? orderChanges.orders : {};
   const moduleItems = [
     ...shownBlocks.map((block, index) => ({
       key: `block-${block.id}`,
       block,
-      order: block.order ?? 0,
+      order: changedOrders[block.id] ?? block.order ?? 0,
       index,
     })),
     ...moduleQuizzes.map((quiz, index) => ({
       key: `quiz-${quiz.id}`,
       quiz,
-      order: quiz.order ?? 0,
+      order: changedOrders[quiz.id] ?? quiz.order ?? 0,
       index: shownBlocks.length + index,
     })),
   ].sort((a, b) => a.order - b.order || a.index - b.index);
+  // Students tick off lessons and announcements (a quiz counts once taken);
+  // finished items move from Home to the Completed page.
+  const tracksCompletion = role === "student";
+  const completions = useCompletions(user, moduleId, tracksCompletion);
+  const { todo: itemsToDo, done: itemsDone } = tracksCompletion
+    ? splitByCompletion(moduleItems, completions.ids)
+    : { todo: moduleItems, done: [] };
+  const canReorder = canEdit && Boolean(user);
+
+  async function moveItem(list, index, direction) {
+    const orders = swapOrders(list, index, direction);
+    if (!orders) return;
+    const item = list[index];
+    const title = item.quiz ? item.quiz.title : item.block.title;
+    setPendingItem(item.key);
+    try {
+      await movePage(user, item.quiz ? item.quiz.id : item.block.id, direction);
+      setOrderChanges((current) => ({
+        moduleId,
+        orders: { ...(current.moduleId === moduleId ? current.orders : {}), ...orders },
+      }));
+      setMessage(`Moved “${title}” ${direction}.`);
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setPendingItem(null);
+    }
+  }
+
+  async function setItemCompleted(block, completed) {
+    setPendingItem(`block-${block.id}`);
+    try {
+      await completions.setCompleted(block.id, completed);
+      setMessage(
+        completed
+          ? `Marked “${block.title}” as complete. Find it under Completed.`
+          : `Marked “${block.title}” as not complete. It's back on Home.`,
+      );
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setPendingItem(null);
+    }
+  }
   useEffect(() => {
     if (role) {
       heading.current?.focus({ preventScroll: true });
@@ -448,7 +499,6 @@ function CourseApp({ auth0, testLoginEnabled }) {
     setEditor(null);
     setDetail(null);
     setBlocks(initialBlocks);
-    setRead([]);
     setMessage("");
     setAuthMessage("");
     if (auth0?.isAuthenticated) {
@@ -559,7 +609,117 @@ function CourseApp({ auth0, testLoginEnabled }) {
   
 
 
-const navItems = isInstructor
+// One item in a module list (Home or Completed), with the actions that fit:
+  // instructors move it up or down, students mark it complete or not.
+  function renderModuleItem(item, index, list, place) {
+    const { key, block, quiz } = item;
+    const title = quiz ? quiz.title : block.title;
+    const busy = pendingItem === key;
+    const studentActions = tracksCompletion && !preview;
+    const actions = canReorder || studentActions ? (
+      <div className="card-actions">
+        {canReorder && (
+          <>
+            <button className="text-button" disabled={busy || index === 0} onClick={() => moveItem(list, index, "up")} aria-label={`Move ${title} up`}>
+              ↑ Move up
+            </button>
+            <button className="text-button" disabled={busy || index === list.length - 1} onClick={() => moveItem(list, index, "down")} aria-label={`Move ${title} down`}>
+              ↓ Move down
+            </button>
+          </>
+        )}
+        {studentActions && quiz && place === "done" && <span>Completed by taking the quiz</span>}
+        {studentActions && block && (
+          <button
+            className={place === "done" ? "text-button" : "secondary"}
+            disabled={busy}
+            onClick={() => setItemCompleted(block, place !== "done")}
+            aria-label={place === "done" ? `Mark ${title} as not complete` : `Mark ${title} as complete`}
+          >
+            {place === "done" ? "Mark as not complete" : "✓ Mark complete"}
+          </button>
+        )}
+      </div>
+    ) : null;
+    const card = quiz ? (
+        <QuizCard
+          key={key}
+          quiz={quiz}
+          instructor={isInstructor}
+          actions={actions}
+          user={user}
+          preview={preview}
+          onOpen={(item) => {
+            if (isInstructor)
+              navigateRoute({
+                builderId: item.id,
+                page: "Quizzes",
+              });
+            else navigateRoute({ quizId: item.id });
+          }}
+        />
+      ) : (
+        <article
+          key={block.id}
+          className={`content-card ${block.type.toLowerCase().replaceAll(" ", "-")}`}
+        >
+          <div className="card-top">
+            <span
+              className={`type-tag ${block.type.toLowerCase().replaceAll(" ", "-")}`}
+            >
+              {block.type}
+            </span>
+            {!block.published && (
+              <span className="draft-tag">
+                Draft · Hidden from students
+              </span>
+            )}
+            {actions}
+            {canEdit && (
+              <button
+                className="text-button edit-button"
+                onClick={() => setEditor({ block })}
+                aria-label={`Edit ${block.title}`}
+              >
+                Edit
+              </button>
+            )}
+          </div>
+          <h2>
+            <button
+              className="card-title"
+              onClick={() => setDetail(block)}
+            >
+              {block.title}
+            </button>
+          </h2>
+          <p>{block.description}</p>
+          <div className="card-footer">
+            <span>
+              {block.type === "Announcement"
+                ? "Course update"
+                : block.type === "Learning material"
+                  ? block.resource?.name ||
+                  (block.content?.length ? lessonParts(block.content) : user ? "Lesson" : "File not added yet")
+                  : block.type === "Final exam"
+                    ? `Multiple choice + ${block.writtenQuestions || 1} written responses`
+                    : "Multiple choice"}
+            </span>
+            <button
+              className="text-button"
+              onClick={() => setDetail(block)}
+            >
+              {block.type === "Announcement"
+                ? "Read announcement"
+                : "View details"}{" "}
+              <span aria-hidden="true">→</span>
+            </button>
+          </div>
+        </article>
+      );
+    return card;
+  }
+  const navItems = isInstructor
     ? [
         ["Home", "⌂"],
         ["Create", "+"],
@@ -569,6 +729,7 @@ const navItems = isInstructor
       ]
     : [
         ["Home", "⌂"],
+        ...(role === "student" ? [["Completed", "✓"]] : []),
         ["My progress", "◷"],
       ];
   return (
@@ -632,6 +793,7 @@ const navItems = isInstructor
               </>
             )}
             <span className="demo-badge">{user ? "Signed in" : "Demo workspace"}</span>
+            <ThemeToggle />
             <button className="text-button mobile-signout" onClick={leaveDemo}>
               Sign out
             </button>
@@ -727,7 +889,9 @@ const navItems = isInstructor
                           ? "Course gradebook"
                           : page === "Analytics"
                             ? "Student engagement"
-                            : "Your learning progress"}
+                            : page === "Completed"
+                              ? "Completed"
+                              : "Your learning progress"}
               </h1>
             </div>
             {page === "Home" && (
@@ -792,97 +956,30 @@ const navItems = isInstructor
                 </p>
               )}
               <section className="content-stack" aria-label="Module content">
-                {moduleItems.map(({ key, block, quiz }) =>
-                  quiz ? (
-                    <QuizCard
-                      key={key}
-                      quiz={quiz}
-                      instructor={isInstructor}
-                      user={user}
-                      preview={preview}
-                      onOpen={(item) => {
-                        if (isInstructor)
-                          navigateRoute({
-                            builderId: item.id,
-                            page: "Quizzes",
-                          });
-                        else navigateRoute({ quizId: item.id });
-                      }}
-                    />
-                  ) : (
-                    <article
-                      key={block.id}
-                      className={`content-card ${block.type.toLowerCase().replaceAll(" ", "-")}`}
-                    >
-                      <div className="card-top">
-                        <span
-                          className={`type-tag ${block.type.toLowerCase().replaceAll(" ", "-")}`}
-                        >
-                          {block.type}
-                        </span>
-                        {!block.published && (
-                          <span className="draft-tag">
-                            Draft · Hidden from students
-                          </span>
-                        )}
-                        {canEdit && (
-                          <button
-                            className="text-button edit-button"
-                            onClick={() => setEditor({ block })}
-                            aria-label={`Edit ${block.title}`}
-                          >
-                            Edit
-                          </button>
-                        )}
-                      </div>
-                      <h2>
-                        <button
-                          className="card-title"
-                          onClick={() => setDetail(block)}
-                        >
-                          {block.title}
-                        </button>
-                      </h2>
-                      <p>{block.description}</p>
-                      <div className="card-footer">
-                        <span>
-                          {block.type === "Announcement"
-                            ? !isInstructor && read.includes(block.id)
-                              ? "Read"
-                              : "Course update"
-                            : block.type === "Learning material"
-                              ? block.resource?.name || "File not added yet"
-                              : block.type === "Final exam"
-                                ? `Multiple choice + ${block.writtenQuestions || 1} written responses`
-                                : "Multiple choice"}
-                        </span>
-                        <button
-                          className="text-button"
-                          onClick={() => setDetail(block)}
-                        >
-                          {block.type === "Announcement"
-                            ? "Read announcement"
-                            : "View details"}{" "}
-                          <span aria-hidden="true">→</span>
-                        </button>
-                      </div>
-                    </article>
-                  ),
-                )}
+                {itemsToDo.map((item, index) => renderModuleItem(item, index, itemsToDo, "todo"))}
               </section>
-              {moduleItems.length === 0 && (
+              {itemsToDo.length === 0 && (
                 <section className="empty-state">
-                  <span aria-hidden="true">✳</span>
+                  <span aria-hidden="true">{itemsDone.length ? "✓" : "✳"}</span>
                   <h2>
-                    {isInstructor
-                      ? "A fresh page for this week."
-                      : "More learning is on its way."}
+                    {itemsDone.length
+                      ? "You've completed everything in this module."
+                      : isInstructor
+                        ? "A fresh page for this week."
+                        : "More learning is on its way."}
                   </h2>
                   <p>
-                    {isInstructor
-                      ? "There are no content blocks in this sample module yet."
-                      : "There is no published content in this sample module yet. Choose another week to explore."}
+                    {itemsDone.length
+                      ? "Review finished lessons and quizzes under Completed, or move on to the next module."
+                      : isInstructor
+                        ? "There's no content in this module yet. Add a lesson, quiz, or announcement to get started."
+                        : "Nothing has been published in this module yet. Check back soon, or choose another week."}
                   </p>
+                  {itemsDone.length > 0 && (
+                    <button className="secondary" onClick={() => navigate("Completed")}>
+                      View completed items
+                    </button>
+                  )}
                 </section>
               )}
               {(canEdit || canEditQuiz) && (
@@ -971,6 +1068,36 @@ const navItems = isInstructor
               moduleTitle={currentModule?.title}
             />
           )}
+          {page === "Completed" && (
+            <>
+              {completions.error && (
+                <p role="alert" className="notice">
+                  {completions.error}
+                </p>
+              )}
+              <p className="helper">
+                Lessons and announcements you mark complete, and quizzes you've
+                taken, in {`Module ${moduleId}`}. Mark an item as not complete
+                to put it back on Home.
+              </p>
+              <section className="content-stack" aria-label="Completed items">
+                {itemsDone.map((item, index) => renderModuleItem(item, index, itemsDone, "done"))}
+              </section>
+              {itemsDone.length === 0 && (
+                <section className="empty-state">
+                  <span aria-hidden="true">✓</span>
+                  <h2>Nothing completed in this module yet.</h2>
+                  <p>
+                    Use “Mark complete” on a lesson or announcement when you've
+                    finished it. Quizzes appear here once you've taken them.
+                  </p>
+                  <button className="secondary" onClick={() => navigate("Home")}>
+                    Back to the module
+                  </button>
+                </section>
+              )}
+            </>
+          )}
           {page === "My progress" && (
             <>
               <p className="helper">
@@ -979,42 +1106,16 @@ const navItems = isInstructor
                 staff see totals for the class, not your individual activity.
               </p>
               <Gradebook user={user} role="student" />
-              <section className="progress-panel">
-                <h2>
-                  {read.length} announcement{read.length === 1 ? "" : "s"} read
-                </h2>
-                <p>
-                  Reading activity is tracked only in this demo session. It
-                  does not count as completing a module or earning a grade.
-                </p>
-                {read.length === 0 ? (
-                  <p className="muted">
-                    Open a module announcement and select “Mark as read” to try
-                    it.
-                  </p>
-                ) : (
-                  <ul>
-                    {blocks
-                      .filter(
-                        (block) => read.includes(block.id) && block.published,
-                      )
-                      .map((block) => (
-                        <li key={block.id}>
-                          {block.title}
-                          <span>Week {block.moduleId}</span>
-                        </li>
-                      ))}
-                  </ul>
-                )}
-              </section>
             </>
           )}
           <footer className="workspace-footer">
             <span>Steward Tree · Rooted in community.</span>
-            <span>
-              Sample announcements reset on refresh; demo files stay in this
-              browser
-            </span>
+            {!user && (
+              <span>
+                Sample announcements reset on refresh; demo files stay in this
+                browser
+              </span>
+            )}
           </footer>
           </>
           )}
@@ -1050,22 +1151,18 @@ const navItems = isInstructor
               />
             </div>
           ) : <p className="detail-copy">{detail.description}</p>}
-          {detail.type === "Announcement" && !isInstructor && (
+          {tracksCompletion && !preview && detail.type !== "Quiz" && (
             <button
               className="primary"
-              onClick={() => {
-                setRead((previous) =>
-                  previous.includes(detail.id)
-                    ? previous
-                    : [...previous, detail.id],
-                );
+              disabled={pendingItem === `block-${detail.id}`}
+              onClick={async () => {
+                const done = completions.ids.includes(detail.id);
+                const block = detail;
                 setDetail(null);
-                setMessage(
-                  "Announcement marked as read for this demo session.",
-                );
+                await setItemCompleted(block, !done);
               }}
             >
-              Mark as read
+              {completions.ids.includes(detail.id) ? "Mark as not complete" : "✓ Mark complete"}
             </button>
           )}
         </Modal>

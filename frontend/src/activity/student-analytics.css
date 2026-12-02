@@ -20,10 +20,10 @@
 .analytics-note,
 .analytics-empty {
   padding: 16px 18px;
-  border: 1px solid #d7ddce;
+  border: 1px solid var(--line-d7ddce);
   border-radius: 9px;
-  background: #fff;
-  color: #53614f;
+  background: var(--bg-ffffff);
+  color: var(--fg-53614f);
   font-size: 13px;
   line-height: 1.6;
 }
@@ -31,9 +31,9 @@
 .analytics-panel {
   margin-top: 20px;
   padding: 22px;
-  border: 1px solid #d7ddce;
+  border: 1px solid var(--line-d7ddce);
   border-radius: 10px;
-  background: #fff;
+  background: var(--bg-ffffff);
 }
 
 .analytics-panel-heading,
@@ -52,14 +52,14 @@
   margin: 0;
   text-align: right;
   font-weight: 650;
-  color: #355c43;
+  color: var(--fg-355c43);
 }
 
 .analytics-panel-heading > p small,
 .analytics-list li > small {
   display: block;
   margin-top: 4px;
-  color: #697568;
+  color: var(--fg-697568);
   font-size: 12px;
   font-weight: 400;
 }
@@ -82,7 +82,7 @@
 
 .analytics-page-heading span {
   flex-shrink: 0;
-  color: #355c43;
+  color: var(--fg-355c43);
   font-weight: 650;
 }
 
@@ -91,7 +91,7 @@
   width: 100%;
   height: 12px;
   margin: 8px 0 2px;
-  accent-color: #426d4d;
+  accent-color: var(--fg-426d4d);
 }
 
 .analytics-empty {
