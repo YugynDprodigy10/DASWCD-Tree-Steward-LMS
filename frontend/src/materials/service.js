@@ -73,8 +73,8 @@ export async function listMaterials(user, moduleId) {
 export async function saveMaterial(user, moduleId, values, file, onProgress) {
   if (file && fileError(file)) throw new Error(fileError(file));
   if (user) {
-    if (!materialsApiEnabled)
-      throw new Error("Shared material uploads are disabled for this deployment.");
+    if (!materialsApiEnabled || typeof user.getAccessTokenSilently !== "function")
+      throw new Error("Shared uploads are not connected yet.");
     return uploadMaterial(user, moduleId, values, onProgress);
   }
   const previous = values.id
