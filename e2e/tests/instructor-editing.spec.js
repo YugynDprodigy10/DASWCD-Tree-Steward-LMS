@@ -111,6 +111,14 @@ test("on a module they don't teach, instructors are told which modules they do t
   await expect(page.locator(".notice").filter({ hasText: "This module is read-only." })).toHaveCount(0);
 });
 
+test("on a module they don't teach, nothing on the Create page can be started", async ({ page }) => {
+  await signIn(page, "instructor");
+  await openModule(page, "Welcome to tree stewardship"); // Week 1, not theirs
+  await openPage(page, "Create");
+  for (const card of await page.locator(".create-card").all()) await expect(card).toBeDisabled();
+  await expect(page.locator(".create-card", { hasText: "Quiz" })).toBeDisabled();
+});
+
 test("signed-in instructors don't see the demo note in the lesson editor", async ({ page, freshModule }) => {
   const module = await freshModule("Lesson note");
   await signIn(page, "instructor");

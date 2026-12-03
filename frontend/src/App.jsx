@@ -282,7 +282,6 @@ function CourseApp({ auth0, testLoginEnabled }) {
   const isInstructor = role === "instructor" && !preview;
   // Signed-in administrators may manage every module (the API allows it).
   const managesEveryModule = Boolean(user?.roles?.includes("administrator"));
-  const canEditQuiz = isInstructor && (user ? true : moduleId === 2);
   const { quizzes: moduleQuizzes, error: quizError } = useModuleQuizzes(
     user,
     moduleId,
@@ -306,6 +305,9 @@ function CourseApp({ auth0, testLoginEnabled }) {
   // this too); the demo keeps its sample Week 2 module.
   const canEdit = isInstructor &&
     (user ? managesEveryModule || Boolean(currentModule?.assigned) : moduleId === 2);
+  // quizzes follow the same rule as other content: only modules this instructor
+  // teaches (or any module, for admins)
+  const canEditQuiz = canEdit;
   const readOnly = readOnlyNotice(modules, { demo: !user });
   const previousModule = moduleIndex > 0 ? modules[moduleIndex - 1] : null;
   const nextModule =

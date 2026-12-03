@@ -29,6 +29,9 @@ export default function QuizWorkspace({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(Boolean(openQuizId));
+  // whether students have taken the quiz, checked when the delete dialog opens
+  // (null while checking)
+  const [taken, setTaken] = useState(null);
   useEffect(() => {
     if (!openQuizId) return;
     let active = true;
@@ -136,13 +139,7 @@ export default function QuizWorkspace({
     setError("");
     try {
       if (user) await quizRequest(user, `/quizzes/${selected.id}`, "DELETE");
-      else {
-        if (demoQuizzes().find((q) => q.id === selected.id)?.locked)
-          throw new Error(
-            "This demo quiz has a submission, so it can’t be deleted. Unpublish it instead.",
-          );
-        demoDelete(selected.id);
-      }
+      else demoDelete(selected.id);
       setConfirmDelete(false);
       onDeleted?.(selected);
     } catch (e) {
@@ -338,9 +335,19 @@ export default function QuizWorkspace({
                   <button
                     className="danger"
                     disabled={busy}
-                    onClick={() => {
+                    onClick={async () => {
                       setError("");
+                      setTaken(null);
                       setConfirmDelete(true);
+                      try {
+                        setTaken(
+                          user
+                            ? Boolean((await quizRequest(user, `/quizzes/${selected.id}`)).quiz.taken)
+                            : Boolean(demoQuizzes().find((q) => q.id === selected.id)?.locked),
+                        );
+                      } catch {
+                        setTaken(false); // the delete itself will report any problem
+                      }
                     }}
                   >
                     Delete quiz
@@ -356,13 +363,21 @@ export default function QuizWorkspace({
           title="Delete this quiz?"
           onClose={busy ? () => {} : () => setConfirmDelete(false)}
         >
+          {taken === null ? (
+            <p role="status">Checking whether students have taken it…</p>
+          ) : taken ? (
+            <p role="alert" className="notice">
+              <strong>Students have taken this quiz.</strong> Deleting it also
+              deletes their answers and scores, and their module grades are
+              recalculated without it.
+            </p>
+          ) : null}
           <p>
             This permanently deletes “{selected.title}” and all of its
             questions. This can’t be undone.
           </p>
           <p className="helper">
-            If students have already taken it, it can’t be deleted. Unpublish it
-            instead to hide it.
+            To keep it but hide it from students, unpublish it instead.
           </p>
           {error && (
             <p role="alert" className="notice">
@@ -380,10 +395,10 @@ export default function QuizWorkspace({
             <button
               type="button"
               className="danger"
-              disabled={busy}
+              disabled={busy || taken === null}
               onClick={deleteQuiz}
             >
-              {busy ? "Deleting…" : "Delete quiz"}
+              {busy ? "Deleting…" : taken ? "Delete quiz and scores" : "Delete quiz"}
             </button>
           </div>
         </Modal>

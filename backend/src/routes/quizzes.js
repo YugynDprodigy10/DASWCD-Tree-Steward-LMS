@@ -205,7 +205,10 @@ router.get("/quizzes/:quizId", async (req, res) => {
     return res.status(404).json({ error: "Quiz not found." });
   }
   const questions = await loadQuestions(quizId, manager);
-  res.json({ quiz: describeQuiz(quiz, questions) });
+  const described = describeQuiz(quiz, questions);
+  // instructors are told whether anyone has taken it (shown before deleting)
+  if (manager) described.taken = await hasAttempts(quizId);
+  res.json({ quiz: described });
 });
 
 router.patch("/quizzes/:quizId", async (req, res) => {
@@ -289,10 +292,18 @@ router.delete("/quizzes/:quizId", async (req, res) => {
   const quiz = await quizForManager(req, res);
   if (!quiz) return;
 
-  const deleted = await inTransaction(async (client) => {
+  // The builder asks for confirmation first, warning when students have taken
+  // the quiz: deleting it also deletes their answers and scores, and their
+  // module grades are recalculated without it.
+  const removed = await inTransaction(async (client) => {
     // Lock the quiz so no student can start submitting while it is being deleted.
     await client.query("SELECT 1 FROM modulePages WHERE modulePageID = $1 FOR UPDATE", [quiz.modulepageid]);
-    if (await hasAttempts(quiz.modulepageid, client)) return false;
+    await client.query(
+      `DELETE FROM quizAttemptAnswers
+       WHERE attemptID IN (SELECT attemptID FROM quizAttempts WHERE modulePageID = $1)`,
+      [quiz.modulepageid],
+    );
+    const attempts = await client.query("DELETE FROM quizAttempts WHERE modulePageID = $1", [quiz.modulepageid]);
     await client.query(
       `DELETE FROM quizAnswerChoices
        WHERE questionID IN (SELECT questionID FROM quizQuestions WHERE modulePageID = $1)`,
@@ -300,14 +311,9 @@ router.delete("/quizzes/:quizId", async (req, res) => {
     );
     await client.query("DELETE FROM quizQuestions WHERE modulePageID = $1", [quiz.modulepageid]);
     await client.query("DELETE FROM modulePages WHERE modulePageID = $1", [quiz.modulepageid]);
-    return true;
+    return attempts.rowCount;
   });
-  if (!deleted) {
-    return res.status(409).json({
-      error: "Students have already taken this quiz, so it can't be deleted. Unpublish it to hide it from students instead.",
-    });
-  }
-  res.json({ deleted: true, id: quiz.modulepageid });
+  res.json({ deleted: true, id: quiz.modulepageid, attemptsDeleted: removed });
 });
 
 router.post("/quizzes/:quizId/publish", async (req, res) => {
