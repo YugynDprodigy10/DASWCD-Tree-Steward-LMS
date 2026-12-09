@@ -69,4 +69,18 @@ test("a quiz is built, taken once, graded, and the grade adjusted", async ({ pag
   await expect(row).toContainText("Module grade: 85.00%");
   await expect(row).toContainText("Adjusted by your instructor · calculated 0.00% · “Great field work”");
   await expectAccessible(page, testInfo, "my progress");
+  await signOut(page);
+
+  // the instructor deletes the taken quiz, after a warning about the student's score
+  await signIn(page, "instructor");
+  await openModule(page, module.title);
+  await page.locator(".content-card", { hasText: quizTitle }).getByRole("button", { name: /Open quiz builder/ }).click();
+  await page.getByRole("button", { name: "Delete quiz" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete this quiz?" });
+  await expect(dialog.getByRole("alert")).toContainText("Students have taken this quiz.");
+  await expect(dialog.getByRole("alert")).toContainText("also deletes their answers and scores");
+  await expectAccessible(page, testInfo, "delete taken quiz dialog");
+  await dialog.getByRole("button", { name: "Delete quiz and scores" }).click();
+  await expect(page.getByRole("status").filter({ hasText: `Deleted the quiz “${quizTitle}”.` })).toBeVisible();
+  await expect(page.locator(".content-card", { hasText: quizTitle })).toHaveCount(0);
 });
