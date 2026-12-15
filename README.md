@@ -6,9 +6,10 @@ Steward Tree is a learning management system for the Doña Ana Soil and Water Co
 
 ## What you can do
 
-- **Students** read lessons with text, PDFs, and videos, take quizzes, and track their grades and progress.
-- **Instructors** create and publish lessons and quizzes, post announcements, and review grades for the modules they teach.
-- **Administrators** invite people, assign roles and modules, choose when modules are visible, and review course progress.
+- **Students** read lessons with text, PDFs, and videos, take automatically graded quizzes, mark lessons and announcements complete, and see their grades and progress.
+- **Instructors** create, preview, and publish lessons and quizzes in the modules they teach. They can post announcements, reorder course content, review class activity, and adjust grades.
+- **Administrators** invite people by email, assign roles and modules, control when modules are visible, archive or restore modules, and review grades and activity across the course.
+- **On phones and computers**, users can switch between light and dark mode. The phone layout keeps course navigation at the bottom of the screen.
 
 ## See it in action
 
@@ -33,10 +34,35 @@ docker compose up --build
 
 Open [localhost:5173](http://localhost:5173) and choose **Test student**, **Test instructor**, or **Test administrator**. See the [developer guide](docs/development.md) for setup and testing.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser["<b>Website</b><br/>React + Vite<br/>desktop and phone"]
+    API["<b>API</b><br/>Express 5 on Netlify Functions<br/>checks role and module"]
+    DB[("<b>PostgreSQL</b><br/>users, modules, lessons,<br/>quizzes, grades")]
+    Auth0["<b>Auth0</b><br/>sign-in and invites"]
+    S3["<b>Amazon S3</b><br/>PDFs and videos"]
+    Browser -- "requests + token" --> API
+    API -- "SQL" --> DB
+    Browser -- "sign in" --> Auth0
+    API -- "short-lived upload link" --> Browser
+    Browser -- "uploads files directly" --> S3
+```
+
+The API checks each user’s role and module access. GitHub Actions runs tests on pull requests, and Netlify publishes successful builds from `main`.
+
 ## Team and credits
 
-Clayton Ochs, Mario Saenz, Eugene Taabazuing, and Uziah Wilson built Steward Tree in four sprints from September 30 to December 9, 2026, for New Mexico State University’s CSCI 4980 Senior Project.
+Built in four sprints from September 30 to December 9, 2026, for New Mexico State University’s CSCI 4980 Senior Project.
+
+| Team member | Main contributions |
+| --- | --- |
+| Clayton Ochs | PostgreSQL schema and migrations, Auth0 sign-in, admin access, activity tracking, and usability testing |
+| Mario Saenz | Express API, quiz scoring and gradebook, enrollment and permissions, Docker and CI, dark mode, and browser and load testing |
+| Eugene Taabazuing | Student and instructor layouts, quiz and lesson editors, course navigation, admin module management, and Netlify deployment |
+| Uziah Wilson | Lessons API, S3 uploads for PDFs and videos, Lighthouse checks, and repository setup |
 
 Thanks to Cyrille Gindreau and the Doña Ana Soil and Water Conservation District for sponsoring the project, and to Dr. Shiva Darian for advising the team.
 
-[Project report and individual contributions](docs/project-report.md)
+[Project report](docs/project-report.md)
